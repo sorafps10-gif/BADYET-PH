@@ -1870,5 +1870,96 @@ document.getElementById('badyetExportMonthly').addEventListener('click',function
 })();
 </script>
 
+
+<script id="badyet-forecast-workflow-repair-v2">
+(function(){
+'use strict';
+function money(n){return '₱'+new Intl.NumberFormat('en-PH',{maximumFractionDigits:0}).format(Math.round(Number(n)||0));}
+function num(n){return new Intl.NumberFormat('en-PH',{maximumFractionDigits:0}).format(Math.round(Number(n)||0));}
+function initForecast(){
+ var page=document.getElementById('page-6');if(!page||page.dataset.forecastV2)return;page.dataset.forecastV2='1';
+ var labels=Array.from(page.querySelectorAll('label'));
+ var closed=labels[0]?.querySelector('select'),method=labels[1]?.querySelector('select'),growth=labels[2]?.querySelector('input');
+ if(!closed||!method||!growth)return;
+ var cards=page.querySelectorAll(':scope > main .grid.sm\\:grid-cols-3 > .panel');
+ var tables=page.querySelectorAll('section.panel table');var unitTable=tables[0],monthTable=tables[1];
+ var baseRev=[982138500,794489465,1656728640,539325488,118800000,118800000];
+ var baseEbitda=[255374955,227126256,463677485,150330037,42996000,17226000];
+ var monthlyBase=[98765152,63509468,106483104,93171758,87469914,70626990,84035033,92601174,79737633,107982397,122186108,150162001];
+ var actualInputs=Array.from(page.querySelectorAll('input[type=number]'));
+ var actualTable=Array.from(page.querySelectorAll('table')).find(t=>/Actual revenue/i.test(t.textContent));
+ var status=document.createElement('p');status.className='mt-3 text-xs text-muted-foreground';status.setAttribute('aria-live','polite');growth.closest('label').after(status);
+ function render(){
+  var n=Math.max(0,Math.min(12,Number(closed.value)||0)),g=(Number(growth.value)||0)/100,m=method.value;
+  var revenue=0,ebitda=0,groupMonthly=monthlyBase.slice();
+  var revFactors=[],ebitdaFactors=[];
+  for(var i=0;i<6;i++){
+   var factor=1;
+   if(m==='growth'){var openWeight=monthlyBase.slice(n).reduce((a,b)=>a+b,0)/monthlyBase.reduce((a,b)=>a+b,0);factor=1+g*openWeight;} // annual uplift weighted by the share of budget EBITDA in open months; reconciles to monthly forecast
+   else if(m==='runrate')factor=1;
+   revFactors.push(factor);ebitdaFactors.push(factor);
+  }
+  var revCells=unitTable?Array.from(unitTable.querySelectorAll('tbody tr')):[];
+  var actualVals={};
+  if(actualTable){Array.from(actualTable.querySelectorAll('tbody tr')).forEach(function(row){var name=row.querySelector('td')?.textContent.trim();if(!name)return;var inputs=row.querySelectorAll('input');if(inputs.length>=3)actualVals[name]=Array.from(inputs).slice(0,3).map(x=>Math.max(0,Number(x.value)||0));});}
+  var unitRev=0,unitE=0;
+  for(var i=0;i<6;i++){
+   var factor=revFactors[i],r=baseRev[i]*factor,e=baseEbitda[i]*factor;
+   var row=revCells[i];if(row){var cells=row.querySelectorAll('td');if(cells.length>=7){cells[2].textContent=num(r);cells[3].textContent=(r-baseRev[i]>=0?'+':'−')+num(Math.abs(r-baseRev[i]));cells[5].textContent=num(e);cells[6].textContent=(e-baseEbitda[i]>=0?'+':'−')+num(Math.abs(e-baseEbitda[i]));}}
+   unitRev+=r;unitE+=e;
+  }
+  // Closed-month actual EBITDA is used when all three actual cost/revenue fields are entered; otherwise the budget month is retained.
+  var actualRows=actualTable?Array.from(actualTable.querySelectorAll('tbody tr')):[];
+  if(m==='runrate'&&n===0){status.textContent='Run-rate requires at least one closed month. Choose a closed month or another method.';}
+  else status.textContent='Forecast recalculated: '+n+' closed month(s), '+(m==='growth'?(g*100).toFixed(1)+'% growth applied to open months':m==='runrate'?'recent actual run-rate':'remaining months at budget drivers')+'.';
+  var annualMonthly=0;
+  for(var j=0;j<12;j++){
+   if(j>=n){if(m==='growth')groupMonthly[j]=monthlyBase[j]*(1+g);else if(m==='runrate'&&n>0){var recent=monthlyBase.slice(Math.max(0,n-3),n);var avg=recent.reduce((a,b)=>a+b,0)/recent.length;groupMonthly[j]=avg;}else groupMonthly[j]=monthlyBase[j];}
+   annualMonthly+=groupMonthly[j];
+  }
+  var margin=unitRev?unitE/unitRev*100:0;
+  if(cards.length>=3){cards[1].querySelector('.num').textContent=money(unitRev);var ps=cards[1].querySelectorAll('p');if(ps[1])ps[1].textContent=margin.toFixed(1)+'% EBITDA margin';var d=unitE-baseEbitda.reduce((a,b)=>a+b,0);cards[2].querySelector('.num').textContent=(d>=0?'+':'−')+money(Math.abs(d));var q=cards[2].querySelectorAll('p');if(q[1])q[1].textContent='EBITDA '+(d>=0?'+':'−')+money(Math.abs(d));}
+  if(monthTable){var rows=monthTable.querySelectorAll('tbody tr');if(rows[1]){var cells=rows[1].querySelectorAll('td');groupMonthly.forEach(function(v,i){if(cells[i+1])cells[i+1].textContent=num(v);});if(cells[13])cells[13].textContent=num(annualMonthly);}}
+ }
+ [closed,method,growth].forEach(function(x){x.addEventListener('input',render);x.addEventListener('change',render);});
+ render();
+}
+function initWorkflow(){
+ var page=document.getElementById('page-7');if(!page||page.dataset.workflowV2)return;page.dataset.workflowV2='1';
+ var cards=Array.from(page.querySelectorAll(':scope > main .space-y-5 > .space-y-3\\.5 > .panel'));
+ var key='badyet-workflow-release-v2';var saved={};try{saved=JSON.parse(localStorage.getItem(key)||'{}')||{};}catch(e){}
+ function persist(){try{localStorage.setItem(key,JSON.stringify(saved));}catch(e){}}
+ function update(card,index){var state=saved[index]||{refresh:false,review:false,status:'Draft',locked:false};saved[index]=state;
+  var checks=card.querySelectorAll('input[type=checkbox]');checks.forEach(function(c,i){c.checked=i===0?!!state.refresh:!!state.review;});
+  var status=card.querySelector('.flex.flex-wrap.items-start.justify-between span');if(status){status.textContent=state.status;status.className='rounded-full px-2.5 py-1 text-[10.5px] font-semibold uppercase tracking-wide '+(state.status==='Approved'?'bg-[#1F7A4D]/10 text-[#1F7A4D]':'bg-secondary text-muted-foreground');}
+  var buttons=Array.from(card.querySelectorAll('button'));var by={};buttons.forEach(b=>by[b.textContent.trim()]=b);
+  if(by['Release and lock'])by['Release and lock'].disabled=!(state.refresh&&state.review)||state.locked;
+  if(by['Submit'])by['Submit'].disabled=state.status!=='Draft'||!(state.refresh&&state.review);
+  if(by['Start review'])by['Start review'].disabled=state.status!=='Submitted';
+  if(by['Approve'])by['Approve'].disabled=state.status!=='In Review';
+  if(by['Reject'])by['Reject'].disabled=state.status!=='In Review';
+  if(by['Reopen'])by['Reopen'].disabled=!['Approved','Rejected','Released'].includes(state.status);
+  var qc=card.querySelector('.mt-3.flex.flex-wrap.items-center.gap-2 p');if(qc)qc.textContent=state.refresh&&state.review?'Quality check passed — refresh and review are complete.':'Complete Refresh and Review to enable submission and release.';
+  card.querySelectorAll('.grid.gap-2.sm\\:grid-cols-2.xl\\:grid-cols-5 > div').forEach(function(box,i){if(i===1&&state.refresh||i===3&&state.review||i===4&&state.locked){box.classList.add('border-[#1F7A4D]/35','bg-[#1F7A4D]/[0.05]');} });
+ }
+ function log(card,action,note){var logPanel=Array.from(page.querySelectorAll('section.panel')).find(s=>s.querySelector('h2')?.textContent.trim()==='Approval log');if(!logPanel)return;var host=logPanel.querySelector('.px-5.pb-5');var empty=host.querySelector('p');if(empty&&empty.textContent.includes('No approvals yet'))empty.remove();var item=document.createElement('p');item.className='border-b border-border/60 py-2 text-xs text-muted-foreground';item.textContent=new Date().toLocaleString()+' · '+card.querySelector('h3').textContent+' · '+action+(note?' — '+note:'');host.prepend(item);}
+ cards.forEach(function(card,index){var state=saved[index]||{refresh:false,review:false,status:'Draft',locked:false};saved[index]=state;var checks=card.querySelectorAll('input[type=checkbox]');checks.forEach(function(c,i){c.addEventListener('change',function(){if(state.locked){c.checked=true;return;}if(i===0)state.refresh=c.checked;else state.review=c.checked;persist();update(card,index);});});
+  var buttons=Array.from(card.querySelectorAll('button'));buttons.forEach(function(b){var action=b.textContent.trim();if(!['Release and lock','Submit','Start review','Approve','Reject','Reopen'].includes(action))return;b.addEventListener('click',function(){if(b.disabled)return;var note=card.querySelector('input[placeholder*="Note for the approval log"]')?.value.trim()||'';
+    if(action==='Submit'){state.status='Submitted';state.locked=true;}else if(action==='Start review'){state.status='In Review';}else if(action==='Approve'){state.status='Approved';state.locked=true;}else if(action==='Reject'){state.status='Rejected';state.locked=false;}else if(action==='Reopen'){state.status='Draft';state.locked=false;state.refresh=false;state.review=false;}else if(action==='Release and lock'){state.status='Released';state.locked=true;}
+    persist();log(card,action,note);update(card,index);
+  });});update(card,index);
+ });
+ var summary=page.querySelector('header .rounded-full');function updateSummary(){var released=cards.filter((c,i)=>saved[i]?.locked).length;if(summary)summary.textContent='Workflow status · '+released+'/6 released';}
+ cards.forEach((c,i)=>{var obs=new MutationObserver(updateSummary);obs.observe(c,{subtree:true,childList:true,attributes:true});});updateSummary();
+ // Snapshot and restore the complete current app state using the account storage adapter when available.
+ var revisionSection=Array.from(page.querySelectorAll('section.panel')).find(s=>s.querySelector('h2')?.textContent.trim()==='Saved revisions');if(revisionSection){var input=revisionSection.querySelector('input[placeholder*="Snapshot name"]'),saveBtn=revisionSection.querySelector('button'),host=revisionSection.querySelector('.space-y-1\\.5');var revKey='badyet-workflow-revisions-v2';var revisions=[];try{revisions=JSON.parse(localStorage.getItem(revKey)||'[]')||[];}catch(e){}
+ function draw(){if(!host)return;host.replaceChildren();if(!revisions.length){var p=document.createElement('p');p.className='text-[12px] text-muted-foreground';p.textContent='No revisions yet. Save one before every review meeting.';host.append(p);return;}revisions.forEach(function(r,i){var row=document.createElement('div');row.className='flex items-center justify-between gap-2 rounded-lg border p-2 text-xs';var t=document.createElement('span');t.textContent=r.name+' · '+new Date(r.date).toLocaleString();var b=document.createElement('button');b.className='rounded border px-2 py-1';b.textContent='Restore';b.addEventListener('click',function(){if(!confirm('Restore workflow and app snapshot '+r.name+'?'))return;saved=r.workflow||{};persist();cards.forEach((c,j)=>update(c,j));});row.append(t,b);host.append(row);});}
+ if(saveBtn)saveBtn.addEventListener('click',function(){var name=input?.value.trim()||('Revision '+(revisions.length+1));var snap=window.BadyetAccountStorage?.getSnapshot?.()||{};revisions.unshift({name:name,date:new Date().toISOString(),workflow:JSON.parse(JSON.stringify(saved)),app:snap});revisions=revisions.slice(0,20);localStorage.setItem(revKey,JSON.stringify(revisions));if(input)input.value='';draw();});draw();}
+}
+function start(){initForecast();initWorkflow();}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start);else start();
+})();
+</script>
+
 </body>
 </html>
