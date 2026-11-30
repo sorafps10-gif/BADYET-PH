@@ -262,7 +262,7 @@ body{background:var(--bdy-cream)!important;color:#2b211e}
     <button type="button" class="hotel-ops-tab active" data-ops-tab="bookings">Room bookings</button>
     <button type="button" class="hotel-ops-tab" data-ops-tab="occupancy">Occupancy</button>
     <button type="button" class="hotel-ops-tab" data-ops-tab="payroll">Payroll by position</button>
-    <button type="button" class="hotel-ops-tab" data-ops-tab="budget">Monthly budget plan</button>
+    <span class="hotel-ops-tab" aria-label="Monthly budget plan moved">Monthly budget plan is now in Budget builder</span>
   </nav>
   <div class="mt-4" data-ops-panel="bookings">
     <div class="grid gap-3 sm:grid-cols-4">
@@ -1677,6 +1677,41 @@ document.getElementById('badyetExportMonthly').addEventListener('click',function
   Array.prototype.slice.call(document.querySelectorAll('#page-8 section.panel')).forEach(function(panel){var h=panel.querySelector('h2');if(!h)return;var title=h.textContent.trim();if(['Hotel booking','Occupancy per day','Occupancy by month and year','Payroll by position','Monthly budget plan'].indexOf(title)>=0)panel.hidden=true;});
   if(hotelSelect)hotelSelect.addEventListener('change',renderAll);
   renderAll();
+})();
+</script>
+
+
+<script>
+/* Place the hotel-specific monthly budget worksheet inside the main Budget Builder page. */
+(function(){
+  var panel=document.querySelector('#hotelOpsWorkspace [data-ops-panel="budget"]');
+  var builder=document.getElementById('page-4');
+  var hotelSelect=document.getElementById('roomHotelSelect');
+  if(!panel||!builder||!hotelSelect||document.getElementById('budgetBuilderMonthlyPlan'))return;
+  var section=document.createElement('section');
+  section.id='budgetBuilderMonthlyPlan';
+  section.className='panel rise-3 p-4 sm:p-5';
+  section.innerHTML='<header class="mb-4 flex flex-wrap items-start justify-between gap-3"><div><p class="text-[10.5px] font-semibold uppercase tracking-[0.18em] text-[#B9862B]">Hotel financial planning</p><h2 class="mt-1 font-display text-[20px]">Specific monthly budget plan</h2><p class="mt-1 max-w-2xl text-xs leading-relaxed text-muted-foreground">Create a separate January–December budget for each hotel. Planned amounts, actual spending, variance, and notes are saved by hotel and month.</p></div><span class="rounded-full bg-[#edf6ef] px-3 py-1.5 text-[10px] font-semibold text-[#267448]">Hotel-specific worksheet</span></header><div class="mb-4 grid gap-3 sm:grid-cols-[minmax(220px,1fr)_minmax(160px,1fr)]"><label class="text-[11px] text-muted-foreground">Choose hotel<select id="budgetBuilderHotelSelect" class="field mt-1"></select></label><div class="rounded-xl border border-border/70 bg-white p-3"><p class="text-[10px] uppercase tracking-wide text-muted-foreground">Where to find this plan</p><strong class="mt-1 block text-sm">Budget builder → Monthly budget plan</strong></div></div>';
+  var mirror=section.querySelector('#budgetBuilderHotelSelect');
+  Array.from(hotelSelect.options).forEach(function(o){var n=document.createElement('option');n.value=o.value;n.textContent=o.textContent;mirror.appendChild(n);});
+  mirror.value=hotelSelect.value;
+  mirror.addEventListener('change',function(){hotelSelect.value=mirror.value;hotelSelect.dispatchEvent(new Event('change',{bubbles:true}));});
+  hotelSelect.addEventListener('change',function(){mirror.value=hotelSelect.value;});
+  section.appendChild(panel);
+  var pageHeader=builder.querySelector('main > .space-y-5 > header');
+  var unitPanel=builder.querySelector('.panel.rise-2');
+  if(unitPanel&&unitPanel.parentNode){unitPanel.parentNode.insertBefore(section,unitPanel.nextSibling);}else if(pageHeader){pageHeader.after(section);}else{builder.appendChild(section);}
+  // Keep the main Budget Builder hotel chips and the monthly worksheet selection in sync.
+  if(unitPanel){
+    var map={'The Manila Hotel':'6b099cd9ec99d77c3a3e0552','Conrad Manila':'6b099cd9ec99d77c3a3e0553','Shangri-La The Fort':'6b099cd9ec99d77c3a3e0554','Century Park Hotel':'6b099cd9ec99d77c3a3e0555'};
+    unitPanel.querySelectorAll('button').forEach(function(btn){
+      btn.addEventListener('click',function(){var title=btn.querySelector('span');var id=title&&map[title.textContent.trim()];if(id){hotelSelect.value=id;hotelSelect.dispatchEvent(new Event('change',{bubbles:true}));mirror.value=id;}});
+    });
+  }
+  // Give the moved worksheet the same width and table behavior as the Budget Builder.
+  var style=document.createElement('style');
+  style.textContent='#budgetBuilderMonthlyPlan [data-ops-panel="budget"]{display:block!important}#budgetBuilderMonthlyPlan input,#budgetBuilderMonthlyPlan select{min-width:0}#budgetBuilderMonthlyPlan td input{width:100%;min-width:70px}#budgetBuilderMonthlyPlan .overflow-x-auto{max-width:100%}';
+  document.head.appendChild(style);
 })();
 </script>
 
