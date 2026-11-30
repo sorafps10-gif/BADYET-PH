@@ -1026,6 +1026,30 @@ async function writeAudit(user, action, extra = {}) {
     console.warn('Audit event was not saved. Check Firestore rules.', error);
   }
 }
+function getDeviceInfo() {
+  const ua = navigator.userAgent || '';
+  const platform = navigator.userAgentData?.platform || navigator.platform || '';
+  const lower = ua.toLowerCase();
+  let deviceType = /ipad|tablet|playbook|silk/.test(lower) ? 'Tablet' : (/mobi|iphone|ipod|android/.test(lower) ? 'Mobile' : 'Desktop');
+  let os = 'Unknown OS';
+  if (/windows nt 10/.test(lower)) os = 'Windows 10/11';
+  else if (/windows nt 6\.3/.test(lower)) os = 'Windows 8.1';
+  else if (/windows/.test(lower)) os = 'Windows';
+  else if (/iphone|ipad|ipod/.test(lower)) os = 'iOS/iPadOS';
+  else if (/android/.test(lower)) os = 'Android';
+  else if (/mac os x|macintosh/.test(lower)) os = 'macOS';
+  else if (/linux/.test(lower)) os = 'Linux';
+  else if (/cros/.test(lower)) os = 'ChromeOS';
+  if (platform && os === 'Unknown OS') os = platform;
+  let browser = 'Unknown browser';
+  if (/edg\//.test(lower)) browser = 'Microsoft Edge';
+  else if (/opr\//.test(lower) || /opera/.test(lower)) browser = 'Opera';
+  else if (/firefox\//.test(lower)) browser = 'Firefox';
+  else if (/chrome\//.test(lower) && !/edg\//.test(lower)) browser = 'Chrome';
+  else if (/safari\//.test(lower) && !/chrome\//.test(lower)) browser = 'Safari';
+  return { deviceType, os, browser };
+}
+
 async function saveProfile(user) {
   const ref = doc(db, 'users', user.uid);
   const old = await getDoc(ref);
@@ -1034,6 +1058,7 @@ async function saveProfile(user) {
     email: (user.email || '').toLowerCase(),
     displayName: user.displayName || (user.email || '').split('@')[0],
     provider: user.providerData?.[0]?.providerId || 'password',
+    deviceInfo: getDeviceInfo(),
     lastSeen: serverTimestamp()
   };
   if (!old.exists()) profile.createdAt = serverTimestamp();
@@ -1105,9 +1130,9 @@ function showAdminPanel(user) {
     panel.className = 'panel p-5 sm:p-6';
     panel.hidden = true;
     panel.innerHTML = `
-      <div class="flex flex-wrap items-center justify-between gap-3"><div><p class="text-[10px] font-semibold uppercase tracking-[.18em] text-[#B9862B]">Restricted access</p><h2 class="mt-1 font-display text-[20px]">Administrator audit console</h2><p class="mt-1 text-xs text-muted-foreground">Registered accounts and recent app activity. Only the verified administrator account can read these records.</p></div><button id="adminRefreshButton" type="button" class="rounded-lg bg-[#0F1C33] px-3 py-2 text-xs font-semibold text-white">Refresh records</button></div>
+      <div class="flex flex-wrap items-center justify-between gap-3"><div><p class="text-[10px] font-semibold uppercase tracking-[.18em] text-[#B9862B]">Restricted access</p><h2 class="mt-1 font-display text-[20px]">Administrator audit console</h2><p class="mt-1 text-xs text-muted-foreground">Registered accounts, sign-in device details and recent app activity. Device details are basic browser-reported information, not GPS or secret tracking. Only the verified administrator account can read these records.</p></div><button id="adminRefreshButton" type="button" class="rounded-lg bg-[#0F1C33] px-3 py-2 text-xs font-semibold text-white">Refresh records</button></div>
       <p id="adminStatus" class="mt-3 text-xs text-muted-foreground" role="status">Loading records…</p>
-      <div class="mt-5"><h3 class="font-display text-[16px]">Registered users</h3><div class="mt-2 overflow-x-auto"><table class="w-full text-left text-xs"><thead><tr class="border-b border-border text-muted-foreground"><th class="p-2">Name</th><th class="p-2">Email</th><th class="p-2">Provider</th><th class="p-2">Last active</th></tr></thead><tbody id="adminUsersRows"><tr><td class="p-2" colspan="4">Loading…</td></tr></tbody></table></div></div>
+      <div class="mt-5"><h3 class="font-display text-[16px]">Registered users</h3><div class="mt-2 overflow-x-auto"><table class="w-full text-left text-xs"><thead><tr class="border-b border-border text-muted-foreground"><th class="p-2">Name</th><th class="p-2">Email</th><th class="p-2">Provider</th><th class="p-2">Device</th><th class="p-2">Operating system</th><th class="p-2">Browser</th><th class="p-2">Last active</th></tr></thead><tbody id="adminUsersRows"><tr><td class="p-2" colspan="7">Loading…</td></tr></tbody></table></div></div>
       <div class="mt-6"><h3 class="font-display text-[16px]">Recent audit log</h3><div class="mt-2 overflow-x-auto"><table class="w-full text-left text-xs"><thead><tr class="border-b border-border text-muted-foreground"><th class="p-2">Date / time</th><th class="p-2">User</th><th class="p-2">Activity</th><th class="p-2">Page</th></tr></thead><tbody id="adminLogsRows"><tr><td class="p-2" colspan="4">Loading…</td></tr></tbody></table></div></div>`;
     main.insertBefore(panel, main.firstChild);
     $('adminRefreshButton').addEventListener('click', () => loadAdminRecords(user));
@@ -1145,10 +1170,13 @@ async function loadAdminRecords(user) {
       addCell(row, profile.displayName || '—');
       addCell(row, profile.email || '—');
       addCell(row, profile.provider || '—');
+      addCell(row, profile.deviceInfo?.deviceType || 'Not recorded');
+      addCell(row, profile.deviceInfo?.os || 'Not recorded');
+      addCell(row, profile.deviceInfo?.browser || 'Not recorded');
       addCell(row, dateText(profile.lastSeen));
       usersRows.appendChild(row);
     });
-    if (!usersRows.children.length) usersRows.innerHTML = '<tr><td class="p-2" colspan="4">No registered users yet.</td></tr>';
+    if (!usersRows.children.length) usersRows.innerHTML = '<tr><td class="p-2" colspan="7">No registered users yet.</td></tr>';
     logsRows.replaceChildren();
     logsSnap.docs.forEach(d => {
       const item = d.data();
