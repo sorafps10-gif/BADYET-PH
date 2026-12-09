@@ -1152,7 +1152,7 @@ function readableError(error) {
   return messages[error?.code] || error?.message || 'Authentication could not be completed.';
 }
 async function writeAudit(user, action, extra = {}) {
-  if (!user) return;
+  if (!user) return false;
   try {
     await addDoc(collection(db, 'audit_logs'), {
       uid: user.uid,
@@ -1162,22 +1162,30 @@ async function writeAudit(user, action, extra = {}) {
       createdAt: serverTimestamp(),
       ...extra
     });
+    return true;
   } catch (error) {
-    console.warn('Audit event was not saved. Check Firestore rules.', error);
+    console.error('Audit event was not saved to Firestore. Check audit_logs create rules.', error);
+    window.BadyetAuditSyncError = error?.code || error?.message || 'unknown';
+    return false;
   }
 }
 async function saveProfile(user) {
+  if (!user?.uid) throw new Error('Cannot sync a user profile without a Firebase UID.');
   const ref = doc(db, 'users', user.uid);
   const old = await getDoc(ref);
   const profile = {
     uid: user.uid,
     email: (user.email || '').toLowerCase(),
-    displayName: user.displayName || (user.email || '').split('@')[0],
+    displayName: user.displayName || (user.email || '').split('@')[0] || 'Badyet User',
     provider: user.providerData?.[0]?.providerId || 'password',
     lastSeen: serverTimestamp()
   };
-  if (!old.exists()) profile.createdAt = serverTimestamp();
+  if (!old.exists()) {
+    profile.createdAt = serverTimestamp();
+    profile.firstLoginAt = serverTimestamp();
+  }
   await setDoc(ref, profile, { merge: true });
+  return { created: !old.exists(), uid: user.uid };
 }
 async function syncWorkspace(user) {
   const storage = window.BadyetAccountStorage;
