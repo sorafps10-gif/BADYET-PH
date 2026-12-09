@@ -3543,6 +3543,11 @@ setActualInputState();calc();
    if(marginLabel&&marginLabel.parentElement){var b=marginLabel.parentElement.querySelector('b');if(b)b.textContent=(d.margin||0).toFixed(1)+'%';}
   }
  });
+ // Initial refresh after both forecast scripts have registered.
+ var page=document.getElementById('page-6');
+ var table=page&&Array.prototype.slice.call(page.querySelectorAll('table')).find(function(t){return /Business unit/i.test(t.textContent)&&/Budget EBITDA/i.test(t.textContent);});
+ var group=table&&Array.prototype.slice.call(table.querySelectorAll('tbody tr')).find(function(tr){return /Group \(after eliminations\)/i.test(tr.cells[0]?.textContent||'');});
+ if(group){var revenue=parse(group.cells[2]?.textContent),ebitda=parse(group.cells[5]?.textContent);window.dispatchEvent(new CustomEvent('badyet:forecast-updated',{detail:{revenue:revenue,ebitda:ebitda,margin:revenue?ebitda/revenue*100:0}}));}
 })();
 </script>
 </body>
