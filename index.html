@@ -3283,5 +3283,185 @@ window.addEventListener('badyet:cloud-state-restored',()=>{dept=read('department
   applyFilter();
 })();
 </script>
+
+<style id="badyet-final-action-visibility-v1">
+#page-15 #deptAdd,#page-15 #addDepartmentBudgetLine,#page-16 #capAdd,#page-16 #capExport,#page-17 #cfSave,#page-17 #cfExport{
+ display:inline-flex!important;align-items:center!important;justify-content:center!important;
+ visibility:visible!important;opacity:1!important;position:relative!important;z-index:30!important;
+ min-height:44px!important;padding:10px 16px!important;clip:auto!important;clip-path:none!important;
+ pointer-events:auto!important;font-weight:700!important;cursor:pointer!important;transform:none!important;
+}
+#page-15 #deptAdd,#page-15 #addDepartmentBudgetLine,#page-16 #capAdd,#page-17 #cfSave{
+ background:#203247!important;color:#fff!important;border:2px solid #203247!important;border-radius:10px!important;
+}
+#page-15 #deptExport,#page-16 #capExport,#page-17 #cfExport{background:#fff!important;color:#203247!important;border:1px solid #203247!important;border-radius:10px!important}
+#page-15 .dept-add-visible,#page-16 .capex-actions,#page-17 .flex.flex-wrap{position:relative;z-index:20}
+</style>
+<script id="badyet-live-forecast-engine-v1">
+(function(){
+'use strict';
+var page=document.getElementById('page-6');
+if(!page||page.dataset.liveForecastEngine==='1')return;
+page.dataset.liveForecastEngine='1';
+var $=function(root,sel){return root.querySelector(sel);};
+var all=function(root,sel){return Array.prototype.slice.call(root.querySelectorAll(sel));};
+var parse=function(v){var n=Number(String(v==null?'':v).replace(/[₱,\\s]/g,''));return Number.isFinite(n)?n:0;};
+var money=function(n){return '₱'+Math.round(Number(n)||0).toLocaleString('en-PH');};
+var units=[
+ {id:'6b099cd9ec99d77c3a3e0552',name:'The Manila Hotel'},
+ {id:'6b099cd9ec99d77c3a3e0553',name:'Conrad Manila'},
+ {id:'6b099cd9ec99d77c3a3e0554',name:'Shangri-La The Fort'},
+ {id:'6b099cd9ec99d77c3a3e0555',name:'Century Park Hotel'},
+ {id:'6b099cd9ec99d77c3a3e0556',name:'Group Laundry Plant'},
+ {id:'6b099cd9ec99d77c3a3e0557',name:'Group Commissary'}
+];
+var key='forecast-actuals-by-unit-v1';
+function storageKey(k){try{return window.BadyetAccountStorage&&window.BadyetAccountStorage.key?window.BadyetAccountStorage.key(k):'badyet:'+k;}catch(e){return 'badyet:'+k;}}
+function read(){try{return JSON.parse(localStorage.getItem(storageKey(key))||'{}')||{};}catch(e){return {};}}
+function write(v){try{localStorage.setItem(storageKey(key),JSON.stringify(v));if(window.BadyetAccountStorage&&window.BadyetAccountStorage.saveNow)window.BadyetAccountStorage.saveNow();return true;}catch(e){console.warn('Forecast actuals could not be saved',e);return false;}}
+var panels=all(page,'section.panel');
+var setting=panels.find(function(p){return /Forecast settings/i.test(p.textContent);});
+var settingsSelects=setting?all(setting,'select'):[];
+var closed=settingsSelects[0],method=settingsSelects[1],growth=setting?$('input[type="number"]',setting):null;
+var tables=all(page,'table');
+var annualTable=tables.find(function(t){return /Business unit/i.test(t.textContent)&&/Budget revenue/i.test(t.textContent);});
+var monthlyTable=tables.find(function(t){return /Latest estimate/i.test(t.textContent)&&/Jan/i.test(t.textContent)&&/Dec/i.test(t.textContent);});
+var actualTable=tables.find(function(t){return /Actual revenue/i.test(t.textContent)&&/Actual cost of sales/i.test(t.textContent);});
+if(!setting||!closed||!method||!growth||!annualTable||!monthlyTable||!actualTable)return;
+var annualRows=all(annualTable,'tbody tr');
+var monthlyRows=all(monthlyTable,'tbody tr');
+var budgetMonthly=monthlyRows[0]?all(monthlyRows[0],'td').slice(1,13).map(function(td){return parse(td.textContent);}):[];
+var unitBudget={};
+annualRows.forEach(function(tr){
+ var cells=all(tr,'td'),name=cells[0]&&cells[0].textContent.trim();
+ if(!name||/^Group \(after eliminations\\)$/i.test(name))return;
+ var u=units.find(function(x){return x.name===name;});
+ if(u)unitBudget[u.id]={revenue:parse(cells[1].textContent),ebitda:parse(cells[4].textContent),row:tr};
+});
+var groupRow=annualRows.find(function(tr){return /Group \(after eliminations\\)/i.test(tr.cells[0]&&tr.cells[0].textContent);});
+var groupBudgetRevenue=groupRow?parse(groupRow.cells[1].textContent):0;
+var sumUnitRevenue=units.reduce(function(a,u){return a+(unitBudget[u.id]?unitBudget[u.id].revenue:0);},0);
+var revenueElimination=Math.max(0,sumUnitRevenue-groupBudgetRevenue);
+var unitSelect=actualTable.closest('section')&&$('select',actualTable.closest('section'));
+var actualRows=all(actualTable,'tbody tr');
+var labels=['revenue','cost','opex'];
+var store=read();
+function selectedUnit(){var id=unitSelect?unitSelect.value:units[0].id;return units.find(function(u){return u.id===id;})||units[0];}
+function getMonthRecord(unitId,m){var a=store[unitId]||{},r=a[m]||[];return Array.isArray(r)?r:[];}
+function setActualInputState(){
+ var n=Math.max(0,Math.min(12,parse(closed.value)));
+ actualRows.forEach(function(tr,rowIndex){
+  all(tr,'input').forEach(function(input,m){
+   input.dataset.forecastActualRow=String(rowIndex);
+   input.dataset.forecastMonth=String(m);
+   input.disabled=m>=n;
+   input.title=m>=n?'Select this month as closed before entering actuals':'Enter actual results for this closed month';
+  });
+ });
+ var u=selectedUnit();
+ actualRows.forEach(function(tr,rowIndex){
+  all(tr,'input').forEach(function(input,m){
+   var rec=getMonthRecord(u.id,m)[rowIndex];
+   input.value=rec&&rec.entered?String(rec.value):'';
+  });
+ });
+}
+function saveActualInput(input){
+ var u=selectedUnit(),m=Number(input.dataset.forecastMonth),r=Number(input.dataset.forecastActualRow);
+ if(!store[u.id])store[u.id]={};
+ if(!Array.isArray(store[u.id][m]))store[u.id][m]=[];
+ var list=store[u.id][m];
+ list[r]=input.value.trim()===''?{value:0,entered:false}:{value:Math.max(0,parse(input.value)),entered:true};
+ if(!write(store)){var status=actualTable.parentElement&&actualTable.parentElement.parentElement.querySelector('p');if(status)status.textContent='Could not save actuals. Check browser storage.';}
+}
+function calc(){
+ var n=Math.max(0,Math.min(12,parse(closed.value))),g=parse(growth.value),mode=method.value,chosen=selectedUnit();
+ var weightSum=budgetMonthly.reduce(function(a,b){return a+b;},0);
+ if(!(weightSum>0))weightSum=1;
+ var monthWeights=budgetMonthly.map(function(v){return v>0?v/weightSum:1/12;});
+ var totalByUnit={},monthGroup=[],annualRevenue=0,annualEbitda=0,annualBudgetEbitda=0;
+ units.forEach(function(u){
+  var base=unitBudget[u.id]||{revenue:0,ebitda:0},revTotal=0,ebTotal=0,hasActual=[];
+  for(var m=0;m<12;m++){
+   var w=monthWeights[m]||1/12,baseRev=base.revenue*w,baseEb=base.ebitda*w;
+   var rec=getMonthRecord(u.id,m),has=rec.some(function(x){return x&&x.entered;});
+   var rev=baseRev,eb=baseEb;
+   if(u.id===chosen.id&&m<n&&has){
+    var actualRev=rec[0]&&rec[0].entered?Math.max(0,parse(rec[0].value)):baseRev;
+    var actualCos=rec[1]&&rec[1].entered?Math.max(0,parse(rec[1].value)):0;
+    var actualOpex=rec[2]&&rec[2].entered?Math.max(0,parse(rec[2].value)):0;
+    var baseCosts=Math.max(0,baseRev-baseEb),baseCos=baseCosts*.35,baseOpex=baseCosts-baseCos;
+    eb=actualRev-(rec[1]&&rec[1].entered?actualCos:baseCos)-(rec[2]&&rec[2].entered?actualOpex:baseOpex);
+    rev=actualRev;hasActual.push({revenue:rev,ebitda:eb});
+   }else if(u.id===chosen.id&&m>=n){
+    if(mode==='growth'){rev=baseRev*(1+g/100);eb=baseEb*(1+g/100);}
+    else if(mode==='runrate'&&hasActual.length){
+     var avgRev=hasActual.reduce(function(a,x){return a+x.revenue;},0)/hasActual.length;
+     var avgEb=hasActual.reduce(function(a,x){return a+x.ebitda;},0)/hasActual.length;
+     rev=avgRev;eb=avgEb;
+    }
+   }else if(u.id===chosen.id&&m<n&&has){/* actuals are applied above */}
+   revTotal+=rev;ebTotal+=eb;
+   if(!monthGroup[m])monthGroup[m]=0;
+   monthGroup[m]+=eb;
+  }
+  totalByUnit[u.id]={revenue:revTotal,ebitda:ebTotal,budgetRevenue:base.revenue,budgetEbitda:base.ebitda};
+  annualRevenue+=revTotal;annualEbitda+=ebTotal;annualBudgetEbitda+=base.ebitda;
+ });
+ // Update unit and consolidated rows without changing the original budget columns.
+ annualRows.forEach(function(tr){
+  var name=tr.cells[0]&&tr.cells[0].textContent.trim(),u=units.find(function(x){return x.name===name;});
+  if(u&&totalByUnit[u.id]){
+   var x=totalByUnit[u.id],c=all(tr,'td');
+   c[2].textContent=Math.round(x.revenue).toLocaleString('en-PH');
+   c[3].textContent=Math.round(x.revenue-x.budgetRevenue).toLocaleString('en-PH');
+   c[5].textContent=Math.round(x.ebitda).toLocaleString('en-PH');
+   c[6].textContent=Math.round(x.ebitda-x.budgetEbitda).toLocaleString('en-PH');
+  }
+ });
+ var groupEstimateRevenue=annualRevenue-revenueElimination;
+ if(groupRow){
+  var c=all(groupRow,'td');
+  c[2].textContent=Math.round(groupEstimateRevenue).toLocaleString('en-PH');
+  c[3].textContent=Math.round(groupEstimateRevenue-groupBudgetRevenue).toLocaleString('en-PH');
+  c[5].textContent=Math.round(annualEbitda).toLocaleString('en-PH');
+  c[6].textContent=Math.round(annualEbitda-annualBudgetEbitda).toLocaleString('en-PH');
+ }
+ if(monthlyRows[1]){
+  var cells=all(monthlyRows[1],'td');
+  monthGroup.forEach(function(v,m){if(cells[m+1])cells[m+1].textContent=Math.round(v).toLocaleString('en-PH');});
+  if(cells[13])cells[13].textContent=Math.round(annualEbitda).toLocaleString('en-PH');
+ }
+ var summaryCards=all(page,'section.panel').filter(function(p){return /Budget revenue/i.test(p.textContent)&&/Latest estimate revenue/i.test(p.textContent);})[0];
+ if(summaryCards){
+  var cards=all(summaryCards,'div.grid > div.panel');
+  if(cards.length>=3){
+   var first=all(cards[0],'p');if(first[1])first[1].textContent=money(groupBudgetRevenue);
+   var second=all(cards[1],'p');if(second[1])second[1].textContent=money(groupEstimateRevenue);
+   var third=all(cards[2],'p');if(third[1])third[1].textContent=(groupEstimateRevenue-groupBudgetRevenue>=0?'+':'−')+money(Math.abs(groupEstimateRevenue-groupBudgetRevenue));
+   if(first[2])first[2].textContent=(groupBudgetRevenue?((annualBudgetEbitda/groupBudgetRevenue)*100).toFixed(1):'0.0')+'% EBITDA margin';
+   if(second[2])second[2].textContent=(groupEstimateRevenue?(annualEbitda/groupEstimateRevenue*100).toFixed(1):'0.0')+'% EBITDA margin';
+   if(third[2])third[2].textContent='EBITDA '+(annualEbitda-annualBudgetEbitda>=0?'+':'−')+money(Math.abs(annualEbitda-annualBudgetEbitda));
+  }
+ }
+ var cockpit=document.getElementById('dashboardDecisionCenter');
+ if(cockpit){
+  var revEl=document.getElementById('dashRevenue'),ebEl=document.getElementById('dashEbitda');
+  if(revEl)revEl.textContent=money(groupEstimateRevenue);
+  if(ebEl)ebEl.textContent=money(annualEbitda);
+  var revNote=document.getElementById('dashRevenueNote');if(revNote)revNote.textContent=(groupEstimateRevenue>=groupBudgetRevenue?'+':'−')+money(Math.abs(groupEstimateRevenue-groupBudgetRevenue))+' vs budget';
+  var ebNote=document.getElementById('dashEbitdaNote');if(ebNote)ebNote.textContent=(groupEstimateRevenue?(annualEbitda/groupEstimateRevenue*100).toFixed(1):'0.0')+'% estimated margin';
+ }
+ window.dispatchEvent(new CustomEvent('badyet:forecast-updated',{detail:{revenue:groupEstimateRevenue,ebitda:annualEbitda,margin:groupEstimateRevenue?annualEbitda/groupEstimateRevenue*100:0}}));
+}
+actualRows.forEach(function(tr){all(tr,'input').forEach(function(input){input.addEventListener('input',function(){saveActualInput(input);calc();});input.addEventListener('change',function(){saveActualInput(input);calc();});});});
+if(unitSelect)unitSelect.addEventListener('change',function(){setActualInputState();calc();});
+closed.addEventListener('change',function(){setActualInputState();calc();});
+method.addEventListener('change',calc);growth.addEventListener('input',calc);growth.addEventListener('change',calc);
+window.addEventListener('badyet:cloud-state-restored',function(){store=read();setActualInputState();calc();});
+setActualInputState();calc();
+})();
+</script>
+
 </body>
 </html>
