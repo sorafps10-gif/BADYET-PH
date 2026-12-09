@@ -180,6 +180,90 @@ body{background:var(--bdy-cream)!important;color:#2b211e}
 }
 </style>
 
+
+<style id="badyet-responsive-mobile-desktop">
+/* Badyet PH responsive layout: keep the same modules and visual identity on desktop and mobile. */
+*,*::before,*::after{box-sizing:border-box}
+html{width:100%;max-width:100%;overflow-x:hidden;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{width:100%;max-width:100%;overflow-x:hidden}
+#appShell,.app-shell,.main-column,.exportpage,.exportpage>section[id^="page-"]{min-width:0;max-width:100%}
+.app-shell{width:100%;grid-template-columns: minmax(220px,260px) minmax(0,1fr)}
+.main-column{width:100%;overflow-x:clip}
+.exportpage{width:100%;overflow-x:clip}
+.exportpage img,.exportpage svg,.exportpage canvas{max-width:100%}
+.exportpage input,.exportpage select,.exportpage textarea,.exportpage button{max-width:100%;font:inherit}
+.exportpage input,.exportpage select,.exportpage textarea{min-width:0}
+.exportpage table{border-collapse:separate;border-spacing:0}
+.exportpage .table-wrap,.exportpage .overflow-x-auto,.exportpage [class*="overflow-x-auto"]{max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
+.exportpage table{max-width:100%}
+.exportpage .panel,.exportpage [class*="rounded"],.exportpage [class*="card"]{min-width:0}
+.exportpage pre,.exportpage code{max-width:100%;overflow-x:auto}
+@media(max-width:1100px){
+ .app-shell{grid-template-columns:220px minmax(0,1fr)}
+ .exportpage{padding-left:18px;padding-right:18px}
+}
+@media(max-width:760px){
+ html,body{overscroll-behavior-x:none}
+ .app-shell{display:flex!important;flex-direction:column!important;min-height:100svh;width:100%}
+ .app-sidebar{position:relative!important;top:auto!important;width:100%!important;height:auto!important;min-height:0!important;max-height:none!important;padding:9px 12px 7px!important;overflow:visible!important}
+ .sidebar-brand{display:flex;align-items:center;gap:10px;padding:0 2px 8px!important}
+ .sidebar-logo-image{width:46px!important;height:46px!important;flex:0 0 46px!important;object-fit:contain}
+ .sidebar-brand strong{font-size:15px!important}
+ .sidebar-brand small{font-size:7px!important}
+ .exportbar{display:flex!important;flex-direction:row!important;align-items:center!important;gap:5px!important;width:100%;max-width:100%;overflow-x:auto!important;overflow-y:hidden!important;padding:6px 0 4px!important;scrollbar-width:thin;white-space:nowrap;scroll-snap-type:x proximity}
+ .exportbar .nav-label{display:none!important}
+ .exportbar a{flex:0 0 auto!important;min-height:36px!important;padding:8px 10px!important;font-size:11px!important;white-space:nowrap!important;scroll-snap-align:start}
+ .sidebar-footer{display:none!important}
+ .main-column{width:100%;min-width:0;overflow-x:clip}
+ .app-topbar{display:flex;flex-wrap:wrap;align-items:center;gap:7px;padding:8px 12px!important;min-height:0}
+ .topbar-crumb{flex:1 1 100%;min-width:0;gap:6px;font-size:10px}
+ .topbar-crumb>strong{overflow:hidden;text-overflow:ellipsis}
+ .topbar-user{display:flex;width:100%;justify-content:space-between;align-items:center;gap:6px}
+ .live-status{font-size:9px;padding:6px 8px}
+ .topbar-account{margin-left:auto;min-width:0}
+ .account-details strong{max-width:110px}
+ .topbar-logout{font-size:9px;padding:6px 8px}
+ .exportpage{padding:14px 10px 28px!important}
+ .exportpage>section[id^="page-"]{width:100%;max-width:100%}
+ .exportpage h1{font-size:clamp(22px,6vw,30px);line-height:1.15}
+ .exportpage h2{line-height:1.2}
+ .exportpage .grid.grid-cols-4,.exportpage [class~="grid-cols-4"],
+ .exportpage [class~="grid-cols-3"]{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ .exportpage .flex.items-center.justify-between{gap:9px;flex-wrap:wrap}
+ .exportpage .flex.flex-wrap{row-gap:8px}
+ .exportpage .panel{padding:14px!important}
+ .exportpage table{min-width:680px}
+ .exportpage th,.exportpage td{white-space:nowrap}
+ .exportpage input,.exportpage select,.exportpage textarea{font-size:16px!important;max-width:100%}
+ .exportpage button{min-height:38px;touch-action:manipulation}
+ .exportpage .overflow-hidden{min-width:0}
+}
+@media(max-width:480px){
+ .app-sidebar{padding-inline:9px!important}
+ .sidebar-brand{padding-bottom:6px!important}
+ .sidebar-logo-image{width:40px!important;height:40px!important;flex-basis:40px!important}
+ .exportbar a{font-size:10px!important;padding:7px 8px!important}
+ .app-topbar{padding:7px 9px!important}
+ .topbar-crumb{font-size:9px}
+ .topbar-user{gap:4px}
+ .live-status{font-size:8px;padding:5px 6px}
+ .account-details strong{max-width:84px;font-size:9px}
+ .topbar-logout{padding:6px 7px}
+ .exportpage{padding:12px 8px 24px!important}
+ .exportpage .grid.grid-cols-4,.exportpage [class~="grid-cols-4"],
+ .exportpage [class~="grid-cols-3"]{grid-template-columns:minmax(0,1fr)!important}
+ .exportpage .panel{padding:11px!important}
+ .exportpage .overflow-x-auto{margin-inline:-2px}
+}
+@media(min-width:761px){
+ .app-sidebar{position:sticky;top:0;align-self:start}
+ .main-column{min-width:0}
+ .exportbar{overflow-y:auto}
+}
+@media(prefers-reduced-motion:reduce){
+ .exportbar{scroll-behavior:auto!important}
+}
+</style>
 </head>
 <body>
 
