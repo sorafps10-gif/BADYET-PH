@@ -3329,7 +3329,7 @@ if(!page||page.dataset.liveForecastEngine==='1')return;
 page.dataset.liveForecastEngine='1';
 var $=function(root,sel){return root.querySelector(sel);};
 var all=function(root,sel){return Array.prototype.slice.call(root.querySelectorAll(sel));};
-var parse=function(v){var n=Number(String(v==null?'':v).replace(/[₱,\\s]/g,''));return Number.isFinite(n)?n:0;};
+var parse=function(v){var n=Number(String(v==null?'':v).replace(/[₱,\s]/g,''));return Number.isFinite(n)?n:0;};
 var money=function(n){return '₱'+Math.round(Number(n)||0).toLocaleString('en-PH');};
 var units=[
  {id:'6b099cd9ec99d77c3a3e0552',name:'The Manila Hotel'},
@@ -3368,11 +3368,11 @@ if(financeTable){
 }
 annualRows.forEach(function(tr){
  var cells=all(tr,'td'),name=cells[0]&&cells[0].textContent.trim();
- if(!name||/^Group \(after eliminations\\)$/i.test(name))return;
+ if(!name||/^Group \(after eliminations\)$/i.test(name))return;
  var u=units.find(function(x){return x.name===name;});
  if(u)unitBudget[u.id]={revenue:parse(cells[1].textContent),ebitda:parse(cells[4].textContent),row:tr};
 });
-var groupRow=annualRows.find(function(tr){return /Group \(after eliminations\\)/i.test(tr.cells[0]&&tr.cells[0].textContent);});
+var groupRow=annualRows.find(function(tr){return /Group \(after eliminations\)/i.test(tr.cells[0]&&tr.cells[0].textContent);});
 var groupBudgetRevenue=groupRow?parse(groupRow.cells[1].textContent):0;
 var sumUnitRevenue=units.reduce(function(a,u){return a+(unitBudget[u.id]?unitBudget[u.id].revenue:0);},0);
 var revenueElimination=Math.max(0,sumUnitRevenue-groupBudgetRevenue);
@@ -3520,7 +3520,7 @@ setActualInputState();calc();
 
 <script id="badyet-forecast-summary-sync-v1">
 (function(){
- function parse(v){var n=Number(String(v||'').replace(/[₱,\\s]/g,''));return Number.isFinite(n)?n:0;}
+ function parse(v){var n=Number(String(v||'').replace(/[₱,\s]/g,''));return Number.isFinite(n)?n:0;}
  function money(n){return '₱'+Math.round(Number(n)||0).toLocaleString('en-PH');}
  window.addEventListener('badyet:forecast-updated',function(event){
   var d=event.detail||{},page=document.getElementById('page-6');if(!page)return;
