@@ -3529,7 +3529,7 @@ setActualInputState();calc();
   var budgetCard=findCard('Budget revenue'),estimateCard=findCard('Latest estimate revenue'),varianceCard=findCard('Variance to budget');
   var budgetRevenue=budgetCard?parse(budgetCard.querySelectorAll('p')[1]?.textContent):0;
   var table=Array.prototype.slice.call(page.querySelectorAll('table')).find(function(t){return /Business unit/i.test(t.textContent)&&/Budget EBITDA/i.test(t.textContent);});
-  var group=table?Array.prototype.slice.call(table.querySelectorAll('tbody tr')).find(function(tr){return /Group \\(after eliminations\\)/i.test(tr.cells[0]?.textContent||'');}):null;
+  var group=table?Array.prototype.slice.call(table.querySelectorAll('tbody tr')).find(function(tr){return /Group \(after eliminations\)/i.test(tr.cells[0]?.textContent||'');}):null;
   var budgetEbitda=group?parse(group.cells[4]?.textContent):0;
   if(estimateCard){var p=estimateCard.querySelectorAll('p');if(p[1])p[1].textContent=money(d.revenue);if(p[2])p[2].textContent=(d.margin||0).toFixed(1)+'% EBITDA margin';}
   if(varianceCard){var p=varianceCard.querySelectorAll('p');if(p[1])p[1].textContent=(d.revenue-budgetRevenue>=0?'+':'−')+money(Math.abs(d.revenue-budgetRevenue));if(p[2])p[2].textContent='EBITDA '+(d.ebitda-budgetEbitda>=0?'+':'−')+money(Math.abs(d.ebitda-budgetEbitda));}
