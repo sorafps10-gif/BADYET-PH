@@ -382,16 +382,29 @@ body{width:100%;max-width:100%;overflow-x:hidden}
 #page-17 #cfFeedback,#page-16 #capFeedback{min-height:18px;color:#35634a}
 </style>
 <script id="badyet-room-alert-guard">
+/* Keep legacy room-type validation from interrupting the login screen.
+   The current Add Room Type dialog validates inline and does not need alert(). */
 (function(){
   var nativeAlert = window.alert ? window.alert.bind(window) : function(){};
-  window.alert = function(message){
-    var msg = String(message == null ? '' : message).trim().toLowerCase();
-    if (msg === 'enter a room type name.' || msg === 'enter a room type name') {
-      console.warn('Suppressed legacy room-type alert; room validation is handled inline.');
+  function guardedAlert(message){
+    var msg = String(message == null ? '' : message).trim().toLowerCase().replace(/[.!\s]+$/,'');
+    if (msg === 'enter a room type name') {
+      console.warn('Suppressed obsolete room-type alert; use the Add Room Type form validation.');
       return;
     }
     return nativeAlert(message);
-  };
+  }
+  try {
+    Object.defineProperty(window, 'alert', {
+      configurable: true, enumerable: true,
+      get: function(){ return guardedAlert; },
+      set: function(nextAlert){
+        if (typeof nextAlert === 'function' && nextAlert !== guardedAlert) {
+          console.warn('Ignored an attempt to replace the room-alert guard.');
+        }
+      }
+    });
+  } catch (e) { window.alert = guardedAlert; }
 })();
 </script>
 </head>
