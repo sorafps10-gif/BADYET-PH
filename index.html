@@ -1983,6 +1983,23 @@ document.getElementById('badyetExportMonthly').addEventListener('click',function
     tabs.push(button);
     return button;
   }
+  // Remove legacy duplicate records created by older versions that appended
+  // the business type to an existing default unit name (for example,
+  // "The Manila Hotel - Hotel"). Keep their saved state data untouched, but
+  // do not recreate them as separate tabs or business-unit selector options.
+  function isDefaultUnitAlias(name) {
+    var value = String(name || '').trim();
+    var base = value.replace(/\s+-\s+(Hotel|Dormtel|Restaurant|Cafe|Laundry|Commissary)$/i, '').trim();
+    return Object.keys(unitMeta).some(function (defaultName) {
+      return defaultName.toLowerCase() === base.toLowerCase();
+    });
+  }
+  if (Array.isArray(states.__dynamicUnits)) {
+    states.__dynamicUnits = states.__dynamicUnits.filter(function (unit) {
+      return unit && unit.name && !isDefaultUnitAlias(unit.name);
+    });
+  }
+
   // Rebuild user-created business-unit tabs from the saved workspace state after refresh.
   if (Array.isArray(states.__dynamicUnits)) {
     states.__dynamicUnits.forEach(function (unit) {
@@ -2280,6 +2297,15 @@ document.getElementById('badyetExportMonthly').addEventListener('click',function
     if(!Array.isArray(units))return;
     var previous=hotelSelect.value;
     var builtInIds=hotels.map(function(h){return h.id;});
+    var builtInNames=hotels.map(function(h){return h.name.toLowerCase();});
+    // Older saved workspaces may contain a second unit named "Name - Type".
+    // Treat it as an alias of the built-in unit, not as a separate business.
+    units=units.filter(function(u){
+      if(!u||!u.name)return false;
+      var clean=String(u.name).trim();
+      var base=clean.replace(/\s+-\s+(Hotel|Dormtel|Restaurant|Cafe|Laundry|Commissary)$/i,'').trim().toLowerCase();
+      return builtInNames.indexOf(base)<0;
+    });
     Array.prototype.slice.call(hotelSelect.options).forEach(function(o){
       if(o.dataset && o.dataset.dynamicUnit==='1' && !units.some(function(u){return u.id===o.dataset.unitId;}))o.remove();
     });
