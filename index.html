@@ -1159,7 +1159,24 @@ body{width:100%;max-width:100%;overflow-x:hidden}
     controls().forEach(function(el,i){var k=keyFor(el,i);if(el.type==='checkbox'||el.type==='radio')values[k]={checked:!!el.checked};else values[k]={value:el.value};});
     var bookings=[];
     try{var parsed=JSON.parse(localStorage.getItem(bookingsKey())||'[]');if(Array.isArray(parsed))bookings=parsed;}catch(e){}
-    return {app:'Badyet PH',schemaVersion:2,ownerEmail:currentEmail,controls:values,roomBookings:bookings,activePage:(location.hash||'#page-1').slice(1),savedAt:new Date().toISOString()};
+    var moduleNames = [
+      'hotel-monthly-budget-plans-v1','hotel-payroll-by-position-v1','hotel-payroll-assumptions-v1',
+      'hotel-room-inventory-v1','hotel-forecast-settings-v1','forecast-actuals-by-unit-v1',
+      'hotel-performance-comparison','capex-register','cashflow-forecast','department-budgets',
+      'payroll-position-catalogue-migration-v1'
+    ];
+    var moduleData = {};
+    moduleNames.forEach(function(name){
+      try {
+        var raw = localStorage.getItem(STORAGE_PREFIX + token(currentEmail) + ':module:' + name);
+        if (raw !== null) moduleData[name] = JSON.parse(raw);
+      } catch(e) {}
+    });
+    var appData = {};
+    ['badyet:budget-builder:workspace:v2','badyet:budget-builder:active-unit:v1','badyet:business-units'].forEach(function(name){
+      try { var raw=localStorage.getItem(name); if(raw!==null) appData[name]=raw; } catch(e) {}
+    });
+    return {app:'Badyet PH',schemaVersion:3,ownerEmail:currentEmail,controls:values,roomBookings:bookings,moduleData:moduleData,appData:appData,activePage:(location.hash||'#page-1').slice(1),savedAt:new Date().toISOString()};
   }
   function setStatus(message,isError){
     if(status){if(status.lastChild)status.lastChild.textContent=message;status.classList.toggle('connected',!isError);}
@@ -1197,6 +1214,22 @@ body{width:100%;max-width:100%;overflow-x:hidden}
         el.dispatchEvent(new Event('change',{bubbles:true}));
       });
       if(Array.isArray(data.roomBookings))localStorage.setItem(bookingsKey(),JSON.stringify(data.roomBookings));
+      if(data.moduleData && typeof data.moduleData==='object'){
+        Object.keys(data.moduleData).forEach(function(name){
+          if(!/^[a-z0-9-]+$/.test(name))return;
+          localStorage.setItem(STORAGE_PREFIX + token(currentEmail) + ':module:' + name, JSON.stringify(data.moduleData[name]));
+        });
+      }
+      if(data.appData && typeof data.appData==='object'){
+        Object.keys(data.appData).forEach(function(name){
+          if(['badyet:budget-builder:workspace:v2','badyet:budget-builder:active-unit:v1','badyet:business-units'].indexOf(name)<0)return;
+          localStorage.setItem(name, String(data.appData[name]));
+        });
+        try {
+          var restoredUnits=JSON.parse(localStorage.getItem('badyet:business-units')||'[]');
+          if(Array.isArray(restoredUnits)){window.BadyetBusinessUnits=restoredUnits;document.dispatchEvent(new CustomEvent('badyet:business-units-updated',{detail:restoredUnits}));}
+        } catch(e) {}
+      }
       if(data.activePage&&/^page-\d+$/.test(data.activePage))location.hash=data.activePage;
     }finally{restoring=false;}
     window.dispatchEvent(new Event('badyet:cloud-state-restored'));
@@ -2145,8 +2178,55 @@ document.getElementById('badyetExportMonthly').addEventListener('click',function
   function key(name){return window.BadyetAccountStorage?window.BadyetAccountStorage.key(name):'badyet.ph.fullapp.'+name+'.v1';}
   function read(name,fallback){try{var v=JSON.parse(localStorage.getItem(key(name))||'null');return v==null?fallback:v;}catch(e){return fallback;}}
   function write(name,value){try{localStorage.setItem(key(name),JSON.stringify(value));return true;}catch(e){return false;}}
-  function hotel(){return hotels.find(function(h){return h.id===hotelSelect.value;})||hotels[0];}
-  function syncBudgetBusinessType(){var h=hotel(),s=el('opsBudgetBusinessType');if(!s)return;s.value=h.businessType||'HOTEL';}
+  function unitTypeCode(type){
+    var t=String(type||'').toLowerCase();
+    return ({hotel:'HOTEL',dormtel:'DORMTEL',restaurant:'RESTAURANT',cafe:'CAFE',laundry:'LAUNDRY',commissary:'COMMISSARY'})[t]||'HOTEL';
+  }
+  function hotel(){
+    var selected=hotelSelect.options[hotelSelect.selectedIndex];
+    var base=hotels.find(function(h){return h.id===hotelSelect.value;});
+    if(base)return base;
+    var unitId=selected && selected.dataset ? selected.dataset.unitId : '';
+    var units=Array.isArray(window.BadyetBusinessUnits)?window.BadyetBusinessUnits:[];
+    var unit=units.find(function(u){return u.id===unitId||u.name===hotelSelect.value||u.name===(selected&&selected.textContent||'').split(' · ')[0];});
+    if(unit)return {id:unit.id,name:unit.name,businessType:unitTypeCode(unit.type)};
+    return {id:hotelSelect.value||'unassigned',name:selected?selected.textContent.trim():'Business unit',businessType:'HOTEL'};
+  }
+  function syncBudgetBusinessType(){
+    var h=hotel(),s=el('opsBudgetBusinessType');if(!s)return;
+    s.value=h.businessType||'HOTEL';
+    s.disabled=true;
+    s.title='Business type is determined by the selected business unit.';
+  }
+  function refreshBusinessSelectors(units){
+    if(!Array.isArray(units))return;
+    var previous=hotelSelect.value;
+    var builtInIds=hotels.map(function(h){return h.id;});
+    Array.prototype.slice.call(hotelSelect.options).forEach(function(o){
+      if(o.dataset && o.dataset.dynamicUnit==='1' && !units.some(function(u){return u.id===o.dataset.unitId;}))o.remove();
+    });
+    units.forEach(function(u){
+      if(builtInIds.indexOf(u.id)>=0)return;
+      var option=Array.prototype.slice.call(hotelSelect.options).find(function(o){return (o.dataset&&o.dataset.unitId===u.id)||o.value===u.name;});
+      if(!option){option=document.createElement('option');hotelSelect.appendChild(option);}
+      option.value=u.name;
+      option.textContent=u.name+' · '+u.type;
+      option.dataset.unitId=u.id;
+      option.dataset.dynamicUnit='1';
+    });
+    if(Array.prototype.slice.call(hotelSelect.options).some(function(o){return o.value===previous;}))hotelSelect.value=previous;
+    var mirror=el('budgetBuilderHotelSelect');
+    if(mirror){
+      var mirrorValue=hotelSelect.value;
+      mirror.replaceChildren();
+      Array.prototype.slice.call(hotelSelect.options).forEach(function(o){
+        var copy=document.createElement('option');copy.value=o.value;copy.textContent=o.textContent;
+        if(o.dataset&&o.dataset.unitId)copy.dataset.unitId=o.dataset.unitId;
+        mirror.appendChild(copy);
+      });
+      mirror.value=mirrorValue;
+    }
+  }
   function money(n){return '₱'+(Number(n)||0).toLocaleString('en-PH',{maximumFractionDigits:2});}
   function num(n){return (Number(n)||0).toLocaleString('en-PH',{maximumFractionDigits:2});}
   function el(id){return document.getElementById(id);}
@@ -2205,9 +2285,9 @@ document.getElementById('badyetExportMonthly').addEventListener('click',function
   function budgetKey(){return budgetType()+'|'+hotel().id+'|'+budgetYear()+'|'+(Number(el('opsBudgetMonth').value)||0);}
   function budgetsAll(){return read('hotel-monthly-budget-plans-v1',{});}
   function loadBudget(){var all=budgetsAll(),saved=all[budgetKey()],template=budgetTemplates[budgetType()]||budgetTemplates.HOTEL;return saved&&Array.isArray(saved.rows)?saved:{rows:template.map(function(x){return {item:x[0],type:x[1],planned:0,actual:0,note:''};})};}
-  function renderBudget(){var plan=loadBudget(),body=el('opsBudgetRows');body.replaceChildren();var incomePlan=0,incomeActual=0,costPlan=0,costActual=0;plan.rows.forEach(function(r,i){var p=Number(r.planned)||0,a=Number(r.actual)||0;if(r.type==='income'){incomePlan+=p;incomeActual+=a;}else{costPlan+=p;costActual+=a;}var tr=document.createElement('tr');tr.className='border-b border-border/40';tr.innerHTML='<td class="p-2 font-medium">'+esc(r.item)+'</td><td class="p-2"><span class="rounded-full px-2 py-1 '+(r.type==='income'?'bg-emerald-50 text-emerald-700':'bg-amber-50 text-amber-800')+'">'+(r.type==='income'?'Income':'Expense')+'</span></td><td class="p-2"><input class="cell w-[115px] text-right" type="number" min="0" step="0.01" data-budget-field="planned" data-index="'+i+'" value="'+p+'"></td><td class="p-2"><input class="cell w-[115px] text-right" type="number" min="0" step="0.01" data-budget-field="actual" data-index="'+i+'" value="'+a+'"></td><td class="p-2 text-right" data-budget-variance="'+i+'">'+money(a-p)+'</td><td class="p-2"><input class="field min-w-[160px]" data-budget-field="note" data-index="'+i+'" value="'+esc(r.note||'')+'" placeholder="Supplier / due date / details"></td><td class="p-2"><button type="button" class="rounded border px-2 py-1 text-xs" data-budget-remove="'+i+'" aria-label="Remove budget item">Remove</button></td>';body.appendChild(tr);});text('opsBudgetPeriodName',(el('opsBudgetBusinessType').selectedOptions[0].textContent)+' · '+hotel().name+' · '+months[Number(el('opsBudgetMonth').value)||0]+' '+budgetYear());text('opsBudgetPlannedNet',money(incomePlan-costPlan));text('opsBudgetActualNet',money(incomeActual-costActual));text('opsBudgetVariance',money((incomeActual-costActual)-(incomePlan-costPlan)));}
+  function renderBudget(){var plan=loadBudget(),body=el('opsBudgetRows');body.replaceChildren();var incomePlan=0,incomeActual=0,costPlan=0,costActual=0;plan.rows.forEach(function(r,i){var p=Number(r.planned)||0,a=Number(r.actual)||0;if(r.type==='income'){incomePlan+=p;incomeActual+=a;}else{costPlan+=p;costActual+=a;}var tr=document.createElement('tr');tr.className='border-b border-border/40';tr.innerHTML='<td class="p-2 font-medium">'+esc(r.item)+'</td><td class="p-2"><span class="rounded-full px-2 py-1 '+(r.type==='income'?'bg-emerald-50 text-emerald-700':'bg-amber-50 text-amber-800')+'">'+(r.type==='income'?'Income':'Expense')+'</span></td><td class="p-2"><input class="cell w-[115px] text-right" type="number" min="0" step="0.01" data-budget-field="planned" data-index="'+i+'" value="'+p+'"></td><td class="p-2"><input class="cell w-[115px] text-right" type="number" min="0" step="0.01" data-budget-field="actual" data-index="'+i+'" value="'+a+'"></td><td class="p-2 text-right" data-budget-variance="'+i+'">'+money(a-p)+'</td><td class="p-2"><input class="field min-w-[160px]" data-budget-field="note" data-index="'+i+'" value="'+esc(r.note||'')+'" placeholder="Supplier / due date / details"></td><td class="p-2"><button type="button" class="rounded border px-2 py-1 text-xs" data-budget-remove="'+i+'" aria-label="Remove budget item">Remove</button></td>';body.appendChild(tr);});text('opsBudgetPeriodName',hotel().name+' · '+(el('opsBudgetBusinessType').selectedOptions[0].textContent)+' · '+months[Number(el('opsBudgetMonth').value)||0]+' '+budgetYear());text('opsBudgetPlannedNet',money(incomePlan-costPlan));text('opsBudgetActualNet',money(incomeActual-costActual));text('opsBudgetVariance',money((incomeActual-costActual)-(incomePlan-costPlan)));}
   function collectBudget(){var plan=loadBudget();plan.rows.forEach(function(r,i){['planned','actual','note'].forEach(function(k){var x=el('opsBudgetRows').querySelector('[data-budget-field="'+k+'"][data-index="'+i+'"]');if(x)r[k]=k==='note'?x.value:Math.max(0,Number(x.value)||0);});});return plan;}
-  function saveBudget(){var all=budgetsAll();all[budgetKey()]=collectBudget();write('hotel-monthly-budget-plans-v1',all);renderBudget();text('opsBudgetFeedback','Saved '+hotel().name+' · '+months[Number(el('opsBudgetMonth').value)||0]+' '+el('opsBudgetYear').value+'.');}
+  function saveBudget(){var all=budgetsAll();all[budgetKey()]=collectBudget();write('hotel-monthly-budget-plans-v1',all);renderBudget();text('opsBudgetFeedback','Saved '+hotel().name+' · '+months[Number(el('opsBudgetMonth').value)||0]+' '+budgetYear()+'.');}
   function renderAll(){var h=hotel();if(!h)return;var inventoryInput=el('opsRoomInventory');inventoryInput.value=inventory()||'';renderBookings();renderOccupancy();renderPayroll();renderBudget();}
   root.querySelectorAll('[data-ops-tab]').forEach(function(btn){btn.addEventListener('click',function(){root.querySelectorAll('[data-ops-tab]').forEach(function(b){b.classList.toggle('active',b===btn);});root.querySelectorAll('[data-ops-panel]').forEach(function(p){p.hidden=p.getAttribute('data-ops-panel')!==btn.getAttribute('data-ops-tab');});});});
   el('opsAddBooking').addEventListener('click',function(){var guest=el('opsGuest').value.trim(),type=el('opsRoomType').value,qty=Math.max(1,Math.floor(Number(el('opsRoomQty').value)||1)),start=el('opsCheckIn').value,end=el('opsCheckOut').value,inv=inventory();if(!guest){text('opsBookingFeedback','Enter the guest name.');return;}if(!start||!end||end<=start){text('opsBookingFeedback','Check-out must be later than check-in.');return;}var roomPanel=Array.prototype.slice.call(document.querySelectorAll('#page-8 section.panel')).find(function(panel){var heading=panel.querySelector('h2');return heading&&heading.textContent.trim()==='Room classifications';});var roomTable=roomPanel?roomPanel.querySelector('table'):null;var typeCapacity=0;if(roomTable){Array.prototype.slice.call(roomTable.querySelectorAll('tbody tr')).forEach(function(row){var fields=row.querySelectorAll('input');if(fields.length>=2&&String(fields[0].value||'').trim().toLowerCase()===String(type).trim().toLowerCase())typeCapacity=Math.max(0,Math.floor(Number(fields[1].value)||0));});}if(!typeCapacity){text('opsBookingFeedback','Set a room count for this room type in Room classifications before booking.');return;}var current=hotelBookings(),capacityError=false;eachNight(start,end,function(day){var used=current.filter(function(b){return b.roomType===type&&b.checkIn<=day&&b.checkOut>day;}).reduce(function(sum,b){return sum+Math.max(1,Number(b.roomQty)||1);},0);if(used+qty>typeCapacity)capacityError=true;});if(capacityError){text('opsBookingFeedback','Not enough rooms of this type are available for the selected dates.');return;}var all=bookings();var photoHotelIndex=Array.prototype.findIndex.call(document.getElementById('roomHotelSelect').options,function(option){return option.value===hotel().id;});var photoTypes=['Standard Room','Deluxe Room','Family Room','Suite Room','Executive Suite'];var photoTypeIndex=photoTypes.findIndex(function(name){return name.toLowerCase()===String(type).toLowerCase();});var savedRoomPhoto=(photoHotelIndex>=0&&window.BadyetRoomPhotoSets&&window.BadyetRoomPhotoSets[photoHotelIndex])?window.BadyetRoomPhotoSets[photoHotelIndex][Math.max(0,photoTypeIndex)]:'';all.push({id:'ops-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,7),hotelId:hotel().id,hotelName:hotel().name,guest:guest,roomType:type,roomQty:qty,roomPhoto:savedRoomPhoto,checkIn:start,checkOut:end});write('room-bookings',all);el('opsGuest').value='';text('opsBookingFeedback','Reservation saved. Occupancy reports have been updated.');renderAll();});
@@ -2252,6 +2332,12 @@ document.getElementById('badyetExportMonthly').addEventListener('click',function
     syncBudgetBusinessType();
     renderAll();
   });
+  document.addEventListener('badyet:business-units-updated',function(event){
+    refreshBusinessSelectors(event.detail||window.BadyetBusinessUnits||[]);
+    syncBudgetBusinessType();
+    renderAll();
+  });
+  if(Array.isArray(window.BadyetBusinessUnits))refreshBusinessSelectors(window.BadyetBusinessUnits);
   syncBudgetBusinessType();
   renderAll();
 })();
@@ -2268,7 +2354,7 @@ document.getElementById('badyetExportMonthly').addEventListener('click',function
   var section=document.createElement('section');
   section.id='budgetBuilderMonthlyPlan';
   section.className='panel rise-3 p-4 sm:p-5';
-  section.innerHTML='<header class="mb-4 flex flex-wrap items-start justify-between gap-3"><div><p class="text-[10.5px] font-semibold uppercase tracking-[0.18em] text-[#B9862B]">Hotel financial planning</p><h2 class="mt-1 font-display text-[20px]">Specific monthly budget plan</h2><p class="mt-1 max-w-2xl text-xs leading-relaxed text-muted-foreground">Create a separate January–December budget for each hotel. Planned amounts, actual spending, variance, and notes are saved by hotel and month.</p></div><span class="rounded-full bg-[#edf6ef] px-3 py-1.5 text-[10px] font-semibold text-[#267448]">Hotel-specific worksheet</span></header><div class="mb-4 grid gap-3 sm:grid-cols-[minmax(220px,1fr)_minmax(160px,1fr)]"><label class="text-[11px] text-muted-foreground">Choose hotel<select id="budgetBuilderHotelSelect" class="field mt-1"></select></label><div class="rounded-xl border border-border/70 bg-white p-3"><p class="text-[10px] uppercase tracking-wide text-muted-foreground">Where to find this plan</p><strong class="mt-1 block text-sm">Budget builder → Monthly budget plan</strong></div></div>';
+  section.innerHTML='<header class="mb-4 flex flex-wrap items-start justify-between gap-3"><div><p class="text-[10.5px] font-semibold uppercase tracking-[0.18em] text-[#B9862B]">Business financial planning</p><h2 class="mt-1 font-display text-[20px]">Specific monthly budget plan</h2><p class="mt-1 max-w-2xl text-xs leading-relaxed text-muted-foreground">Create a separate January–December budget for each business unit. Items follow the selected business type, and planned amounts, actual spending, variance, and notes are saved by business and month.</p></div><span class="rounded-full bg-[#edf6ef] px-3 py-1.5 text-[10px] font-semibold text-[#267448]">Business-specific worksheet</span></header><div class="mb-4 grid gap-3 sm:grid-cols-[minmax(220px,1fr)_minmax(160px,1fr)]"><label class="text-[11px] text-muted-foreground">Choose business unit<select id="budgetBuilderHotelSelect" class="field mt-1"></select></label><div class="rounded-xl border border-border/70 bg-white p-3"><p class="text-[10px] uppercase tracking-wide text-muted-foreground">Where to find this plan</p><strong class="mt-1 block text-sm">Budget builder → Monthly budget plan</strong></div></div>';
   var mirror=section.querySelector('#budgetBuilderHotelSelect');
   Array.from(hotelSelect.options).forEach(function(o){var n=document.createElement('option');n.value=o.value;n.textContent=o.textContent;mirror.appendChild(n);});
   mirror.value=hotelSelect.value;
@@ -2280,11 +2366,20 @@ document.getElementById('badyetExportMonthly').addEventListener('click',function
   if(unitPanel&&unitPanel.parentNode){unitPanel.parentNode.insertBefore(section,unitPanel.nextSibling);}else if(pageHeader){pageHeader.after(section);}else{builder.appendChild(section);}
   // Keep the main Budget Builder hotel chips and the monthly worksheet selection in sync.
   if(unitPanel){
-    var map={'The Manila Hotel':'6b099cd9ec99d77c3a3e0552','Conrad Manila':'6b099cd9ec99d77c3a3e0553','Shangri-La The Fort':'6b099cd9ec99d77c3a3e0554','Century Park Hotel':'6b099cd9ec99d77c3a3e0555'};
     unitPanel.querySelectorAll('button').forEach(function(btn){
-      btn.addEventListener('click',function(){var title=btn.querySelector('span');var id=title&&map[title.textContent.trim()];if(id){hotelSelect.value=id;hotelSelect.dispatchEvent(new Event('change',{bubbles:true}));mirror.value=id;}});
+      btn.addEventListener('click',function(){
+        var title=btn.querySelector('span'),name=title&&title.textContent.trim();
+        if(!name)return;
+        var option=Array.from(hotelSelect.options).find(function(o){return o.textContent.trim().split(' · ')[0]===name||o.value===name;});
+        if(option){hotelSelect.value=option.value;hotelSelect.dispatchEvent(new Event('change',{bubbles:true}));mirror.value=option.value;}
+      });
     });
   }
+  document.addEventListener('badyet:business-units-updated',function(){
+    var keep=hotelSelect.value;mirror.replaceChildren();
+    Array.from(hotelSelect.options).forEach(function(o){var n=document.createElement('option');n.value=o.value;n.textContent=o.textContent;mirror.appendChild(n);});
+    mirror.value=keep;
+  });
   // Give the moved worksheet the same width and table behavior as the Budget Builder.
   var style=document.createElement('style');
   style.textContent='#budgetBuilderMonthlyPlan [data-ops-panel="budget"]{display:block!important}#budgetBuilderMonthlyPlan input,#budgetBuilderMonthlyPlan select{min-width:0}#budgetBuilderMonthlyPlan td input{width:100%;min-width:70px}#budgetBuilderMonthlyPlan .overflow-x-auto{max-width:100%}';
