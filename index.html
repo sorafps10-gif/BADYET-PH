@@ -3463,5 +3463,26 @@ setActualInputState();calc();
 })();
 </script>
 
+
+<script id="badyet-occupancy-initial-period-sync-v1">
+(function(){
+ function sync(){
+  var date=document.getElementById('opsOccupancyDate');
+  var month=document.getElementById('opsOccupancyMonth');
+  var year=document.getElementById('opsOccupancyYear');
+  if(!date||!month||!year||!date.value)return;
+  var d=new Date(date.value+'T12:00:00');
+  if(!Number.isFinite(d.getTime()))return;
+  month.value=String(d.getMonth());
+  year.value=String(d.getFullYear());
+  date.dataset.periodSynced='1';
+  window.dispatchEvent(new Event('change',{bubbles:true}));
+ }
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',sync,{once:true});
+ else sync();
+ window.addEventListener('badyet:cloud-state-restored',sync);
+})();
+</script>
+
 </body>
 </html>
