@@ -3510,7 +3510,7 @@ setActualInputState();calc();
   month.value=String(d.getMonth());
   year.value=String(d.getFullYear());
   date.dataset.periodSynced='1';
-  window.dispatchEvent(new Event('change',{bubbles:true}));
+  month.dispatchEvent(new Event('change',{bubbles:true}));year.dispatchEvent(new Event('change',{bubbles:true}));
  }
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',sync,{once:true});
  else sync();
