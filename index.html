@@ -42,6 +42,8 @@
 .exportpage > section[id^="page-"] { display: none; }
 .exportpage > section[id^="page-"].active { display: block; }
 .exportpage > section[id^="page-"] section { display: block; }
+.exportpage > section[id^="page-"][hidden] { display: none !important; }
+.exportpage > section[id^="page-"]:not([hidden]) { display: block; }
 .exportpage { min-width: 0; }
 .room-photo-gallery {
   display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:12px;
@@ -607,34 +609,52 @@ body{width:100%;max-width:100%;overflow-x:hidden}
 </div>
 <script>(function () {
   'use strict';
-  var nav = document.querySelector('.exportbar');
-  var pageRoot = document.querySelector('.exportpage');
-  var links = nav ? Array.prototype.slice.call(nav.querySelectorAll('a[href^="#page-"]')) : [];
-  var pages = pageRoot ? Array.prototype.slice.call(pageRoot.querySelectorAll(':scope > section[id^="page-"]')) : [];
+  function getPageRoot() { return document.querySelector('.exportpage'); }
+  function getPages() {
+    var root = getPageRoot();
+    return root ? Array.prototype.slice.call(root.querySelectorAll(':scope > section[id^="page-"]')) : [];
+  }
 
   function showPage(id, options) {
     options = options || {};
+    var pages = getPages();
     var target = pages.find(function (p) { return p.id === id; });
     if (!target) return false;
-    pages.forEach(function (p) { p.classList.toggle('active', p === target); });
-    links.forEach(function (a) {
+
+    /* Always switch the top-level page, even if another menu script has
+       changed the DOM or the navigation was clicked through a nested span. */
+    pages.forEach(function (p) {
+      var selected = p === target;
+      p.classList.toggle('active', selected);
+      p.hidden = !selected;
+      p.setAttribute('aria-hidden', selected ? 'false' : 'true');
+    });
+
+    document.querySelectorAll('.exportbar a[href^="#page-"]').forEach(function (a) {
       var active = a.getAttribute('href') === '#' + id;
       a.classList.toggle('active', active);
-      if (active) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+      if (active) a.setAttribute('aria-current', 'page');
+      else a.removeAttribute('aria-current');
     });
+
     if (options.updateHistory !== false && window.history && window.history.pushState) {
-      try { window.history.pushState({ page: id }, '', '#' + id); } catch (e) { /* file URL restrictions */ }
+      try { window.history.pushState({ page: id }, '', '#' + id); } catch (e) {}
     }
     if (options.scroll !== false) window.scrollTo(0, 0);
     return true;
   }
 
-  if (nav) nav.addEventListener('click', function (event) {
-    var link = event.target.closest('a[href^="#page-"]');
+  /* Capture navigation before other sidebar handlers can swallow the click. */
+  document.addEventListener('click', function (event) {
+    var node = event.target;
+    var link = node && node.closest ? node.closest('.exportbar a[href^="#page-"]') : null;
     if (!link) return;
+    var id = (link.getAttribute('href') || '').slice(1);
+    if (!id) return;
     event.preventDefault();
-    showPage(link.getAttribute('href').slice(1));
-  });
+    event.stopPropagation();
+    showPage(id);
+  }, true);
   window.addEventListener('popstate', function () {
     var id = (window.location.hash || '').slice(1);
     if (id) showPage(id, { updateHistory:false, scroll:true });
