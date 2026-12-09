@@ -970,7 +970,7 @@ body{background:var(--bdy-cream)!important;color:#2b211e}
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
 import {
   getAuth, onAuthStateChanged, createUserWithEmailAndPassword,
-  signInWithEmailAndPassword, signInWithPopup, signInWithRedirect, getRedirectResult, GoogleAuthProvider,
+  signInWithEmailAndPassword, signInWithPopup, GoogleAuthProvider,
   sendEmailVerification, updateProfile, signOut
 } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
 import {
@@ -1027,8 +1027,6 @@ function readableError(error) {
     'auth/invalid-credential': 'The email or password is incorrect.',
     'auth/weak-password': 'Choose a stronger password with at least 8 characters.',
     'auth/popup-closed-by-user': 'The Google sign-in window was closed before finishing.',
-    'auth/popup-blocked': 'Your browser blocked the Google sign-in popup. Please allow pop-ups for this site.',
-    'auth/cancelled-popup-request': 'Another sign-in window was already open. Please try again.',
     'auth/unauthorized-domain': 'This website domain is not authorized in Firebase Authentication settings.'
   };
   return messages[error?.code] || error?.message || 'Authentication could not be completed.';
@@ -1297,17 +1295,10 @@ googleButton.className = 'auth-btn';
 googleButton.style.cssText = 'width:100%;border:1px solid #ded8ce;background:#fff;color:#17243c';
 googleButton.textContent = 'Continue with Google';
 $('googleSignIn').replaceChildren(googleButton);
-googleProvider.setCustomParameters({ prompt: 'select_account' });
 googleButton.addEventListener('click', async () => {
   showError('');
   try { await signInWithPopup(auth, googleProvider); }
-  catch (error) {
-    if (error?.code === 'auth/popup-blocked') {
-      showError('Your browser blocked the Google window. Click the pop-up icon at the right of the address bar (or the lock icon > Site settings), choose "Always allow pop-ups", then click Continue with Google again.');
-    } else if (error?.code !== 'auth/cancelled-popup-request') {
-      showError(readableError(error));
-    }
-  }
+  catch (error) { showError(readableError(error)); }
 });
 $('authLogout').addEventListener('click', async () => {
   const user = auth.currentUser;
