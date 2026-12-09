@@ -980,7 +980,7 @@ import {
 
 const firebaseConfig = {
   apiKey: "AIzaSyDZpwA2wBf8j1lrP6FhBTJojnOvpHeX3SA",
-  authDomain: "badyet-ph-web.firebaseapp.com",
+  authDomain: (location.hostname === "badyetphh.vercel.app") ? location.host : "badyet-ph-web.firebaseapp.com",
   projectId: "badyet-ph-web",
   storageBucket: "badyet-ph-web.firebasestorage.app",
   messagingSenderId: "583162169334",
@@ -1306,7 +1306,7 @@ googleButton.addEventListener('click', async () => {
     const fallbackCodes = ['auth/popup-blocked', 'auth/operation-not-supported-in-this-environment', 'auth/web-storage-unsupported'];
     if (fallbackCodes.includes(error?.code)) {
       // Popup was blocked: fall back to a full-page redirect, which browsers never block.
-      try { await signInWithRedirect(auth, googleProvider); return; }
+      try { try { sessionStorage.setItem('badyetRedirectPending','1'); } catch (_) {} await signInWithRedirect(auth, googleProvider); return; }
       catch (redirectError) { showError(readableError(redirectError)); }
     } else if (error?.code !== 'auth/cancelled-popup-request') {
       showError(readableError(error));
@@ -1314,7 +1314,13 @@ googleButton.addEventListener('click', async () => {
   } finally { googleButton.disabled = false; }
 });
 // Complete a redirect-based Google sign-in (onAuthStateChanged then activates the user).
-getRedirectResult(auth).catch((error) => showError(readableError(error)));
+getRedirectResult(auth).then((result) => {
+  let pending = false;
+  try { pending = sessionStorage.getItem('badyetRedirectPending') === '1'; sessionStorage.removeItem('badyetRedirectPending'); } catch (_) {}
+  if (pending && !result && !auth.currentUser) {
+    showError('Google sign-in did not complete. Allow pop-ups for this site and try again, or log in with email and password.');
+  }
+}).catch((error) => { try { sessionStorage.removeItem('badyetRedirectPending'); } catch (_) {} showError(readableError(error)); });
 $('authLogout').addEventListener('click', async () => {
   const user = auth.currentUser;
   if (user) await writeAudit(user, 'signed_out');
