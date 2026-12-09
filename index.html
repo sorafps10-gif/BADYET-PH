@@ -3355,7 +3355,17 @@ if(!setting||!closed||!method||!growth||!annualTable||!monthlyTable||!actualTabl
 var annualRows=all(annualTable,'tbody tr');
 var monthlyRows=all(monthlyTable,'tbody tr');
 var budgetMonthly=monthlyRows[0]?all(monthlyRows[0],'td').slice(1,13).map(function(td){return parse(td.textContent);}):[];
-var unitBudget={};
+var unitBudget={},unitCostMix={};
+var financeTable=document.querySelector('#page-3 table');
+if(financeTable){
+ all(financeTable,'tbody tr').forEach(function(tr){
+  var c=all(tr,'td'),name=c[0]&&c[0].textContent.trim(),u=units.find(function(x){return x.name===name;});
+  if(u&&c.length>=6){
+   var revenue=parse(c[1].textContent),cos=parse(c[2].textContent),opex=parse(c[4].textContent);
+   if(revenue>0&&cos>=0&&opex>=0)unitCostMix[u.id]={revenue:revenue,cos:cos,opex:opex};
+  }
+ });
+}
 annualRows.forEach(function(tr){
  var cells=all(tr,'td'),name=cells[0]&&cells[0].textContent.trim();
  if(!name||/^Group \(after eliminations\\)$/i.test(name))return;
@@ -3414,7 +3424,7 @@ function calc(){
     var actualRev=rec[0]&&rec[0].entered?Math.max(0,parse(rec[0].value)):baseRev;
     var actualCos=rec[1]&&rec[1].entered?Math.max(0,parse(rec[1].value)):0;
     var actualOpex=rec[2]&&rec[2].entered?Math.max(0,parse(rec[2].value)):0;
-    var baseCosts=Math.max(0,baseRev-baseEb),baseCos=baseCosts*.35,baseOpex=baseCosts-baseCos;
+    var baseCosts=Math.max(0,baseRev-baseEb),mix=unitCostMix[u.id],baseCos=mix&&mix.revenue>0?baseRev*mix.cos/mix.revenue:baseCosts,baseOpex=mix&&mix.revenue>0?baseRev*mix.opex/mix.revenue:0;
     eb=actualRev-(rec[1]&&rec[1].entered?actualCos:baseCos)-(rec[2]&&rec[2].entered?actualOpex:baseOpex);
     rev=actualRev;hasActual.push({revenue:rev,ebitda:eb});
    }else if(u.id===chosen.id&&m>=n){
@@ -3508,5 +3518,32 @@ setActualInputState();calc();
 })();
 </script>
 
+<script id="badyet-forecast-summary-sync-v1">
+(function(){
+ function parse(v){var n=Number(String(v||'').replace(/[₱,\\s]/g,''));return Number.isFinite(n)?n:0;}
+ function money(n){return '₱'+Math.round(Number(n)||0).toLocaleString('en-PH');}
+ window.addEventListener('badyet:forecast-updated',function(event){
+  var d=event.detail||{},page=document.getElementById('page-6');if(!page)return;
+  var labels=Array.prototype.slice.call(page.querySelectorAll('.panel p'));
+  var findCard=function(label){var p=labels.find(function(x){return x.textContent.trim()===label;});return p?p.closest('.panel'):null;};
+  var budgetCard=findCard('Budget revenue'),estimateCard=findCard('Latest estimate revenue'),varianceCard=findCard('Variance to budget');
+  var budgetRevenue=budgetCard?parse(budgetCard.querySelectorAll('p')[1]?.textContent):0;
+  var table=Array.prototype.slice.call(page.querySelectorAll('table')).find(function(t){return /Business unit/i.test(t.textContent)&&/Budget EBITDA/i.test(t.textContent);});
+  var group=table?Array.prototype.slice.call(table.querySelectorAll('tbody tr')).find(function(tr){return /Group \\(after eliminations\\)/i.test(tr.cells[0]?.textContent||'');}):null;
+  var budgetEbitda=group?parse(group.cells[4]?.textContent):0;
+  if(estimateCard){var p=estimateCard.querySelectorAll('p');if(p[1])p[1].textContent=money(d.revenue);if(p[2])p[2].textContent=(d.margin||0).toFixed(1)+'% EBITDA margin';}
+  if(varianceCard){var p=varianceCard.querySelectorAll('p');if(p[1])p[1].textContent=(d.revenue-budgetRevenue>=0?'+':'−')+money(Math.abs(d.revenue-budgetRevenue));if(p[2])p[2].textContent='EBITDA '+(d.ebitda-budgetEbitda>=0?'+':'−')+money(Math.abs(d.ebitda-budgetEbitda));}
+  var overview=document.getElementById('page-1');if(overview){
+   Array.prototype.slice.call(overview.querySelectorAll('.panel')).forEach(function(card){
+    var text=card.textContent||'';
+    if(/Group revenue/.test(text)){var p=card.querySelectorAll('p');if(p[1])p[1].textContent=money(d.revenue);}
+    if(/Group EBITDA/.test(text)){var p=card.querySelectorAll('p');if(p[1])p[1].textContent=money(d.ebitda);if(p[2])p[2].textContent=(d.margin||0).toFixed(1)+'% margin';}
+   });
+   var marginLabel=Array.prototype.slice.call(overview.querySelectorAll('span')).find(function(x){return x.textContent.trim()==='EBITDA margin';});
+   if(marginLabel&&marginLabel.parentElement){var b=marginLabel.parentElement.querySelector('b');if(b)b.textContent=(d.margin||0).toFixed(1)+'%';}
+  }
+ });
+})();
+</script>
 </body>
 </html>
