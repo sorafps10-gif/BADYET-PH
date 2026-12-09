@@ -381,6 +381,19 @@ body{width:100%;max-width:100%;overflow-x:hidden}
 #page-17 #cfSave:focus-visible,#page-17 #cfExport:focus-visible,#page-16 #capAdd:focus-visible{outline:3px solid #B9862B!important;outline-offset:3px!important}
 #page-17 #cfFeedback,#page-16 #capFeedback{min-height:18px;color:#35634a}
 </style>
+<script id="badyet-room-alert-guard">
+(function(){
+  var nativeAlert = window.alert ? window.alert.bind(window) : function(){};
+  window.alert = function(message){
+    var msg = String(message == null ? '' : message).trim().toLowerCase();
+    if (msg === 'enter a room type name.' || msg === 'enter a room type name') {
+      console.warn('Suppressed legacy room-type alert; room validation is handled inline.');
+      return;
+    }
+    return nativeAlert(message);
+  };
+})();
+</script>
 </head>
 <body>
 <style>
