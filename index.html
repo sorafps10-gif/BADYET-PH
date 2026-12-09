@@ -3550,5 +3550,48 @@ setActualInputState();calc();
  if(group){var revenue=parse(group.cells[2]?.textContent),ebitda=parse(group.cells[5]?.textContent);window.dispatchEvent(new CustomEvent('badyet:forecast-updated',{detail:{revenue:revenue,ebitda:ebitda,margin:revenue?ebitda/revenue*100:0}}));}
 })();
 </script>
+<script id="badyet-business-unit-deduplicate-v1">
+(function(){
+'use strict';
+var canonical=[
+ {value:'6b099cd9ec99d77c3a3e0552',name:'The Manila Hotel'},
+ {value:'6b099cd9ec99d77c3a3e0553',name:'Conrad Manila'},
+ {value:'6b099cd9ec99d77c3a3e0554',name:'Shangri-La The Fort'},
+ {value:'6b099cd9ec99d77c3a3e0555',name:'Century Park Hotel'},
+ {value:'6b099cd9ec99d77c3a3e0556',name:'Group Laundry Plant'},
+ {value:'6b099cd9ec99d77c3a3e0557',name:'Group Commissary'}
+];
+function normalize(value){return String(value||'').trim().replace(/\s*[·-]\s*(Hotel|Dormtel|Restaurant|Cafe|Laundry|Commissary)$/i,'').trim().toLowerCase();}
+function clean(){
+ var source=document.getElementById('roomHotelSelect');
+ var mirror=document.getElementById('budgetBuilderHotelSelect');
+ if(!source)return;
+ var selected=source.value,seen={};
+ Array.prototype.slice.call(source.options).forEach(function(option){
+  var name=normalize(option.textContent);
+  var built=canonical.find(function(x){return normalize(x.name)===name;});
+  if(built&&option.value!==built.value){option.remove();return;}
+  if(seen[name]){option.remove();return;}
+  seen[name]=true;
+ });
+ if(mirror){
+  var keep=selected;
+  mirror.replaceChildren();
+  Array.prototype.slice.call(source.options).forEach(function(option){
+   var copy=document.createElement('option');copy.value=option.value;copy.textContent=option.textContent;
+   if(option.dataset&&option.dataset.unitId)copy.dataset.unitId=option.dataset.unitId;
+   mirror.appendChild(copy);
+  });
+  mirror.value=keep;
+ }
+}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',clean);
+else clean();
+window.addEventListener('badyet:cloud-state-restored',clean);
+document.addEventListener('badyet:business-units-updated',clean);
+var source=document.getElementById('roomHotelSelect');
+if(source)source.addEventListener('change',function(){var mirror=document.getElementById('budgetBuilderHotelSelect');if(mirror)mirror.value=source.value;});
+})();
+</script>
 </body>
 </html>
