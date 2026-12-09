@@ -2368,9 +2368,12 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 /* Badyet PH — hotel-level forecast and budgeting control suite. */
 (function(){
 'use strict';
-var units=['The Manila Hotel','Conrad Manila','Shangri-La The Fort','Century Park Hotel','Group Laundry Plant','Group Commissary'];
-var ids=['6b099cd9ec99d77c3a3e0552','6b099cd9ec99d77c3a3e0553','6b099cd9ec99d77c3a3e0554','6b099cd9ec99d77c3a3e0555','6b099cd9ec99d77c3a3e0556','6b099cd9ec99d77c3a3e0557'];
-var hotels=units.slice(0,4),months=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+var defaultNames=['The Manila Hotel','Conrad Manila','Shangri-La The Fort','Century Park Hotel','Group Laundry Plant','Group Commissary'];
+var defaultIds=['6b099cd9ec99d77c3a3e0552','6b099cd9ec99d77c3a3e0553','6b099cd9ec99d77c3a3e0554','6b099cd9ec99d77c3a3e0555','6b099cd9ec99d77c3a3e0556','6b099cd9ec99d77c3a3e0557'];
+var units=defaultNames.slice(),ids=defaultIds.slice(),hotels=defaultNames.slice(0,4);
+function syncUnitDirectory(list){if(!Array.isArray(list)||!list.length)return;units=list.map(function(u){return u.name;});ids=list.map(function(u){var i=defaultNames.indexOf(u.name);return i>=0?defaultIds[i]:u.id;});hotels=list.filter(function(u){return /hotel|dormtel|resort|lodging/i.test(String(u.type||u.businessType||''));}).map(function(u){return u.name;});}
+syncUnitDirectory(window.BadyetBusinessUnits);
+var months=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 var cats=['Payroll & benefits','Utilities','Food & beverage','Guest supplies','Repairs & maintenance','Marketing & sales','Administrative','Insurance & taxes','Other operating expense','Capital expenditure'];
 function key(k){return window.BadyetAccountStorage&&window.BadyetAccountStorage.key?window.BadyetAccountStorage.key(k):'badyet.ph.fullapp.'+k+'.v1';}
 function read(k,f){try{var x=JSON.parse(localStorage.getItem(key(k))||'null');return x==null?f:x;}catch(e){return f;}}
@@ -2389,8 +2392,11 @@ function initHotelForecast(){
  host.innerHTML='<header class="px-5 pt-5"><div class="flex flex-wrap items-start justify-between gap-3"><div><h2 class="font-display text-[17px]">Hotel forecast · property-level view</h2><p class="mt-1 text-xs text-muted-foreground">Forecast each hotel separately using its own budget drivers and property-level assumptions. This does not change the consolidated group forecast.</p></div><span class="rounded-md bg-secondary px-2 py-1 text-[10px]">4 hotels</span></div></header><div class="grid gap-3 px-5 pt-4 sm:grid-cols-3"><label class="text-[11px] text-muted-foreground">Select hotel<select id="hfHotel" class="field mt-1">'+hotels.map(function(x){return '<option>'+esc(x)+'</option>';}).join('')+'</select></label><label class="text-[11px] text-muted-foreground">Hotel revenue growth %<input id="hfGrowth" class="field mt-1" type="number" step="0.1" value="0"></label><label class="text-[11px] text-muted-foreground">Operating cost inflation %<input id="hfCostInflation" class="field mt-1" type="number" step="0.1" value="0"></label></div><div class="grid gap-3 px-5 pt-3 sm:grid-cols-4"><div class="rounded-lg bg-secondary/40 p-3"><p class="text-[10px] text-muted-foreground">Forecast revenue</p><strong id="hfRevenue" class="mt-1 block text-lg">₱0</strong></div><div class="rounded-lg bg-secondary/40 p-3"><p class="text-[10px] text-muted-foreground">Forecast operating costs</p><strong id="hfCosts" class="mt-1 block text-lg">₱0</strong></div><div class="rounded-lg bg-secondary/40 p-3"><p class="text-[10px] text-muted-foreground">Forecast EBITDA</p><strong id="hfEbitda" class="mt-1 block text-lg">₱0</strong></div><div class="rounded-lg bg-secondary/40 p-3"><p class="text-[10px] text-muted-foreground">EBITDA margin</p><strong id="hfMargin" class="mt-1 block text-lg">0.0%</strong></div></div><div class="overflow-x-auto px-5 pb-5 pt-4"><table class="w-full min-w-[900px] text-xs"><thead><tr class="border-b text-left text-muted-foreground"><th class="py-2">Month</th><th class="px-2 py-2 text-right">Budget revenue</th><th class="px-2 py-2 text-right">Forecast revenue</th><th class="px-2 py-2 text-right">Forecast cost of sales</th><th class="px-2 py-2 text-right">Forecast payroll + opex</th><th class="px-2 py-2 text-right">Forecast EBITDA</th><th class="py-2 text-right">Margin</th></tr></thead><tbody id="hfRows"></tbody><tfoot id="hfFoot"></tfoot></table></div><p id="hfNote" class="px-5 pb-5 text-[10.5px] text-muted-foreground">Monthly allocations use the group budget seasonal pattern because the current budget model does not store a separate monthly revenue seasonality curve for every hotel. Edit each hotel own monthly assumptions in Budget Builder for more precise planning.</p>';
  var hotel=document.getElementById('hfHotel'),growth=document.getElementById('hfGrowth'),inflation=document.getElementById('hfCostInflation');
  var saved=read('hotel-forecast-settings-v1',{});
- function render(){var name=hotel.value,idx=hotels.indexOf(name),br=budgetRows(),base=br[idx]||{},board=boardRows()[name]||{rev:base.rev,cos:0,opex:Math.max(0,base.rev-base.ebitda),ebitda:base.ebitda};var rev=base.rev||board.rev||0,cos=board.cos||0,opex=board.opex||Math.max(0,rev-(base.ebitda||board.ebitda||0));var g=Number(growth.value)||0,ci=Number(inflation.value)||0;var settings=saved[name]||{};var n=Math.max(0,Math.min(12,Number(document.querySelector('#page-6 section.panel select')?.value)||0));var weightRow=Array.from(document.querySelectorAll('#page-6 table')).find(function(t){return /Latest estimate/i.test(t.textContent)&&/Budget/i.test(t.textContent);});var budgetRow=weightRow?Array.from(weightRow.querySelectorAll('tbody tr')).find(function(r){return /Budget/i.test(r.cells[0]?.textContent||'');}):null;var weights=budgetRow?Array.from(budgetRow.querySelectorAll('td')).slice(1,13).map(function(td){return parse(td.textContent);}):[];var sum=weights.reduce(function(a,b){return a+b;},0)||1;var rows=[],tot={rev:0,cos:0,opex:0,eb:0};var actualStore=actuals(),ua=actualStore[ids[idx]]||{};for(var m=0;m<12;m++){var w=(weights[m]||sum/12)/sum,brm=rev*w,crm=cos*w,orm=opex*w,fr,fc,fo;if(m<n){var a=ua[m]||[],hasRev=!!(a[0]&&a[0].entered),hasCos=!!(a[1]&&a[1].entered),hasOpex=!!(a[2]&&a[2].entered);fr=hasRev?Math.max(0,Number(a[0].value)||0):brm;fc=hasCos?Math.max(0,Number(a[1].value)||0):crm;fo=hasOpex?Math.max(0,Number(a[2].value)||0):orm;}else{fr=brm*(1+g/100);fc=crm*(1+g/100)*(1+ci/100);fo=orm*(1+ci/100);}var fe=fr-fc-fo;tot.rev+=fr;tot.cos+=fc;tot.opex+=fo;tot.eb+=fe;rows.push('<tr class=\"border-b border-border/50\"><td class=\"py-2 font-medium\">'+months[m]+'</td><td class=\"px-2 py-2 text-right\">'+num(brm)+'</td><td class=\"px-2 py-2 text-right\">'+num(fr)+'</td><td class=\"px-2 py-2 text-right\">'+num(fc)+'</td><td class=\"px-2 py-2 text-right\">'+num(fo)+'</td><td class=\"px-2 py-2 text-right font-semibold\">'+num(fe)+'</td><td class=\"py-2 text-right\">'+(fr?((fe/fr)*100).toFixed(1):'0.0')+'%</td></tr>');}document.getElementById('hfRows').innerHTML=rows.join('');document.getElementById('hfFoot').innerHTML='<tr class="border-t-2 border-[#0F1C33] font-semibold"><td class="py-2">Full year</td><td class="px-2 py-2 text-right">'+num(rev)+'</td><td class="px-2 py-2 text-right">'+num(tot.rev)+'</td><td class="px-2 py-2 text-right">'+num(tot.cos)+'</td><td class="px-2 py-2 text-right">'+num(tot.opex)+'</td><td class="px-2 py-2 text-right">'+num(tot.eb)+'</td><td class="py-2 text-right">'+(tot.rev?(tot.eb/tot.rev*100).toFixed(1):'0.0')+'%</td></tr>';document.getElementById('hfRevenue').textContent=money(tot.rev);document.getElementById('hfCosts').textContent=money(tot.cos+tot.opex);document.getElementById('hfEbitda').textContent=money(tot.eb);document.getElementById('hfMargin').textContent=(tot.rev?tot.eb/tot.rev*100:0).toFixed(1)+'%';document.getElementById('hfNote').textContent='Hotel-only forecast for '+name+'. Growth of '+g.toFixed(1)+'% is applied to revenue; cost inflation of '+ci.toFixed(1)+'% is applied to cost of sales and payroll + opex. Monthly allocation follows the existing group seasonality curve. Closed months use submitted hotel actuals where entered; missing actual fields retain the budget baseline. Remaining months use this hotel’s growth and cost-inflation assumptions.';saved[name]={growth:g,inflation:ci};write('hotel-forecast-settings-v1',saved);}
+ function render(){var name=hotel.value,idx=hotels.indexOf(name),br=budgetRows(),base=br.find(function(r){return r.name===name;})||{},board=boardRows()[name]||{rev:base.rev,cos:0,opex:Math.max(0,base.rev-base.ebitda),ebitda:base.ebitda};var rev=base.rev||board.rev||0,cos=board.cos||0,opex=board.opex||Math.max(0,rev-(base.ebitda||board.ebitda||0));var g=Number(growth.value)||0,ci=Number(inflation.value)||0;var settings=saved[name]||{};var n=Math.max(0,Math.min(12,Number(document.querySelector('#page-6 section.panel select')?.value)||0));var weightRow=Array.from(document.querySelectorAll('#page-6 table')).find(function(t){return /Latest estimate/i.test(t.textContent)&&/Budget/i.test(t.textContent);});var budgetRow=weightRow?Array.from(weightRow.querySelectorAll('tbody tr')).find(function(r){return /Budget/i.test(r.cells[0]?.textContent||'');}):null;var weights=budgetRow?Array.from(budgetRow.querySelectorAll('td')).slice(1,13).map(function(td){return parse(td.textContent);}):[];var sum=weights.reduce(function(a,b){return a+b;},0)||1;var rows=[],tot={rev:0,cos:0,opex:0,eb:0};var actualStore=actuals(),ua=actualStore[ids[idx]]||{};for(var m=0;m<12;m++){var w=(weights[m]||sum/12)/sum,brm=rev*w,crm=cos*w,orm=opex*w,fr,fc,fo;if(m<n){var a=ua[m]||[],hasRev=!!(a[0]&&a[0].entered),hasCos=!!(a[1]&&a[1].entered),hasOpex=!!(a[2]&&a[2].entered);fr=hasRev?Math.max(0,Number(a[0].value)||0):brm;fc=hasCos?Math.max(0,Number(a[1].value)||0):crm;fo=hasOpex?Math.max(0,Number(a[2].value)||0):orm;}else{fr=brm*(1+g/100);fc=crm*(1+g/100)*(1+ci/100);fo=orm*(1+ci/100);}var fe=fr-fc-fo;tot.rev+=fr;tot.cos+=fc;tot.opex+=fo;tot.eb+=fe;rows.push('<tr class=\"border-b border-border/50\"><td class=\"py-2 font-medium\">'+months[m]+'</td><td class=\"px-2 py-2 text-right\">'+num(brm)+'</td><td class=\"px-2 py-2 text-right\">'+num(fr)+'</td><td class=\"px-2 py-2 text-right\">'+num(fc)+'</td><td class=\"px-2 py-2 text-right\">'+num(fo)+'</td><td class=\"px-2 py-2 text-right font-semibold\">'+num(fe)+'</td><td class=\"py-2 text-right\">'+(fr?((fe/fr)*100).toFixed(1):'0.0')+'%</td></tr>');}document.getElementById('hfRows').innerHTML=rows.join('');document.getElementById('hfFoot').innerHTML='<tr class="border-t-2 border-[#0F1C33] font-semibold"><td class="py-2">Full year</td><td class="px-2 py-2 text-right">'+num(rev)+'</td><td class="px-2 py-2 text-right">'+num(tot.rev)+'</td><td class="px-2 py-2 text-right">'+num(tot.cos)+'</td><td class="px-2 py-2 text-right">'+num(tot.opex)+'</td><td class="px-2 py-2 text-right">'+num(tot.eb)+'</td><td class="py-2 text-right">'+(tot.rev?(tot.eb/tot.rev*100).toFixed(1):'0.0')+'%</td></tr>';document.getElementById('hfRevenue').textContent=money(tot.rev);document.getElementById('hfCosts').textContent=money(tot.cos+tot.opex);document.getElementById('hfEbitda').textContent=money(tot.eb);document.getElementById('hfMargin').textContent=(tot.rev?tot.eb/tot.rev*100:0).toFixed(1)+'%';document.getElementById('hfNote').textContent='Hotel-only forecast for '+name+'. Growth of '+g.toFixed(1)+'% is applied to revenue; cost inflation of '+ci.toFixed(1)+'% is applied to cost of sales and payroll + opex. Monthly allocation follows the existing group seasonality curve. Closed months use submitted hotel actuals where entered; missing actual fields retain the budget baseline. Remaining months use this hotel’s growth and cost-inflation assumptions.';saved[name]={growth:g,inflation:ci};write('hotel-forecast-settings-v1',saved);}
  hotel.addEventListener('change',function(){var x=saved[hotel.value]||{};growth.value=x.growth??0;inflation.value=x.inflation??0;render();});growth.addEventListener('input',render);inflation.addEventListener('input',render);var actualTable=Array.from(page.querySelectorAll('table')).find(function(t){return /Actual revenue/i.test(t.textContent);});if(actualTable){actualTable.addEventListener('input',render);actualTable.addEventListener('change',render);}var closedSelect=page.querySelector('section.panel select');if(closedSelect)closedSelect.addEventListener('change',render);window.addEventListener('badyet:cloud-state-restored',function(){saved=read('hotel-forecast-settings-v1',{});var x=saved[hotel.value]||{};growth.value=x.growth??0;inflation.value=x.inflation??0;render();});var initial=saved[hotel.value]||{};growth.value=initial.growth??0;inflation.value=initial.inflation??0;render();
+ function refreshHotelDirectory(list){syncUnitDirectory(list);var current=hotel.value;hotel.innerHTML=hotels.map(function(n){return '<option>'+esc(n)+'</option>';}).join('');if(hotels.indexOf(current)>=0)hotel.value=current;else if(hotels.length)hotel.value=hotels[0];var x=saved[hotel.value]||{};growth.value=x.growth??0;inflation.value=x.inflation??0;render();}
+ document.addEventListener('badyet:business-units-updated',function(e){refreshHotelDirectory(e.detail||window.BadyetBusinessUnits||[]);});
+ document.addEventListener('badyet:central-business-units-synced',function(e){refreshHotelDirectory(e.detail||window.BadyetBusinessUnits||[]);});
 }
 function initControls(){
  var page=document.getElementById('page-14');if(!page||page.dataset.controlsReady)return;page.dataset.controlsReady='1';
@@ -3066,5 +3072,65 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 })();
 </script>
 
+
+<script>
+/* Badyet PH — central business-unit synchronization bridge. */
+(function(){
+ 'use strict';
+ if(window.__badyetCentralUnitSyncV3)return;
+ window.__badyetCentralUnitSyncV3=true;
+ var ALL_SELECTS=['dashHotelFilter','budgetBuilderHotelSelect','bcExpUnit','bcExpenseFilterUnit','bcBudgetUnit','bcRevUnit','deptHotel','capHotel','cfHotel','hfHotel'];
+ var HOTEL_SELECTS=['roomHotelSelect','occupancyHotelSelect','payrollHotelSelect'];
+ var DEFAULTS=['The Manila Hotel','Conrad Manila','Shangri-La The Fort','Century Park Hotel','Group Laundry Plant','Group Commissary'];
+ function readUnits(){
+  var list=Array.isArray(window.BadyetBusinessUnits)?window.BadyetBusinessUnits:null;
+  if(!list){try{list=JSON.parse(localStorage.getItem('badyet:business-units')||'[]');}catch(e){list=[];}}
+  return (Array.isArray(list)?list:[]).filter(function(u,i,a){return u&&u.id&&u.name&&a.findIndex(function(x){return x&&String(x.id)===String(u.id);})===i;});
+ }
+ function isHotel(u){var t=String(u.type||u.businessType||'').toLowerCase();return /hotel|dormtel|resort|lodging/.test(t);}
+ function upsertOption(sel,u){
+  var opt=Array.from(sel.options).find(function(o){return o.dataset.unitId===String(u.id)||String(o.value).toLowerCase()===String(u.name).toLowerCase();});
+  if(!opt){opt=document.createElement('option');sel.appendChild(opt);}
+  opt.value=u.name;opt.textContent=u.name+' · '+(u.type||'Business unit');opt.dataset.unitId=String(u.id);opt.dataset.badyetCentralUnit='1';
+ }
+ function syncSelect(sel,list,hotelOnly){
+  if(!sel)return;var prev=sel.value;
+  Array.from(sel.options).forEach(function(o){if(o.dataset.badyetCentralUnit==='1'&&!list.some(function(u){return String(u.id)===o.dataset.unitId;}))o.remove();});
+  list.forEach(function(u){if(hotelOnly&&!isHotel(u))return;if(DEFAULTS.some(function(n){return n.toLowerCase()===String(u.name).toLowerCase();}))return;upsertOption(sel,u);});
+  if(Array.from(sel.options).some(function(o){return o.value===prev;}))sel.value=prev;
+ }
+ function syncSelectors(list){
+  ALL_SELECTS.forEach(function(id){syncSelect(document.getElementById(id),list,false);});
+  HOTEL_SELECTS.forEach(function(id){syncSelect(document.getElementById(id),list,true);});
+  // Keep the rooms & bookings selectors aligned when they represent the same hotel.
+  var room=document.getElementById('roomHotelSelect');
+  if(room){['opsRoomType','bookingRoomType'].forEach(function(id){var s=document.getElementById(id);if(!s)return;});}
+ }
+ var TABLES=[
+  {page:'page-1',heads:['Business unit']},{page:'page-3',heads:['Unit']},{page:'page-5',heads:['Unit']},
+  {page:'page-6',heads:['Business unit']},{page:'page-14',heads:['Business unit']},{page:'page-15',heads:['Hotel']},
+  {page:'page-16',heads:['Hotel / unit']},{page:'page-17',heads:['Hotel / unit']},{page:'page-18',heads:['Hotel']}
+ ];
+ function syncSummaryRows(list){
+  TABLES.forEach(function(cfg){var page=document.getElementById(cfg.page);if(!page)return;
+   var table=Array.from(page.querySelectorAll('table')).find(function(t){var h=t.querySelector('thead tr');if(!h)return false;var first=h.querySelector('th');return first&&cfg.heads.indexOf(first.textContent.trim())>=0;});
+   if(!table)return;var head=table.querySelector('thead tr'),body=table.querySelector('tbody');if(!body)return;var count=head.children.length;
+   list.forEach(function(u){if(DEFAULTS.some(function(n){return n.toLowerCase()===String(u.name).toLowerCase();}))return;
+    var exists=Array.from(body.querySelectorAll('tr')).some(function(r){return r.dataset.centralUnitId===String(u.id)||String(r.cells[0]?.textContent||'').trim().toLowerCase()===String(u.name).toLowerCase();});
+    if(exists)return;var tr=document.createElement('tr');tr.dataset.centralUnitId=String(u.id);tr.className='border-b border-border/40';
+    for(var i=0;i<count;i++){var td=document.createElement('td');td.className=i===0?'py-2 font-medium':'px-2 py-2 text-right';if(i===0)td.textContent=u.name;else if(i===count-1)td.textContent='New unit · complete setup';else td.textContent='—';tr.appendChild(td);}body.appendChild(tr);
+   });
+  });
+  var overview=document.querySelector('#page-1 h1');if(overview){var p=overview.parentElement.querySelector('p');if(p&&/business units consolidated/i.test(p.textContent)){p.textContent=list.length+' business units consolidated. Complete each new unit’s budget and operational inputs before relying on group totals.';}}
+ }
+ function run(){var list=readUnits();syncSelectors(list);syncSummaryRows(list);document.dispatchEvent(new CustomEvent('badyet:central-business-units-synced',{detail:list}));}
+ document.addEventListener('badyet:business-units-updated',function(e){if(Array.isArray(e.detail))window.BadyetBusinessUnits=e.detail;run();});
+ document.addEventListener('badyet:business-unit-selectors-synced',run);
+ window.addEventListener('badyet:cloud-state-restored',run);
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',run);else run();
+ setTimeout(run,250);setTimeout(run,1000);
+})();
+
+</script>
 </body>
 </html>
