@@ -1799,16 +1799,35 @@ document.getElementById('badyetExportMonthly').addEventListener('click',function
       el.dispatchEvent(new Event('change', { bubbles: true }));
     });
   }
+  // Persist the complete Budget Builder workspace, not only the hidden textarea.
+  // The textarea is recreated on every page load, so it cannot be the source of truth.
+  var budgetStorageKey = 'badyet:budget-builder:workspace:v2';
+  var activeUnitStorageKey = 'badyet:budget-builder:active-unit:v1';
+
   function readAllStates() {
-    try { var parsed = JSON.parse(store.value || '{}'); return parsed && typeof parsed === 'object' ? parsed : {}; }
-    catch (e) { return {}; }
+    var parsed = null;
+    try {
+      parsed = JSON.parse(localStorage.getItem(budgetStorageKey) || 'null');
+    } catch (e) { parsed = null; }
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      try {
+        parsed = JSON.parse(store.value || '{}');
+      } catch (e) { parsed = {}; }
+    }
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
   }
   function writeAllStates(states) {
     try {
-      store.value = JSON.stringify(states);
+      var serialized = JSON.stringify(states);
+      store.value = serialized;
+      // Save immediately so newly created units and their budgets survive reloads.
+      localStorage.setItem(budgetStorageKey, serialized);
       store.dispatchEvent(new Event('input', { bubbles: true }));
       store.dispatchEvent(new Event('change', { bubbles: true }));
-    } catch (e) {}
+    } catch (e) {
+      var feedback = document.getElementById('budgetBuilderAddUnitFeedback');
+      if (feedback) feedback.textContent = 'Could not save this budget on this device. Check browser storage settings or available space.';
+    }
   }
   function updateUnitLabels(meta) {
     var header = Array.prototype.slice.call(page.querySelectorAll('section.panel header')).find(function (h) {
@@ -1858,7 +1877,11 @@ document.getElementById('badyetExportMonthly').addEventListener('click',function
       makeUnitTab(unit.name, unit.id, unit.code, unit.type);
     });
   }
-  var activeButton = tabs.find(function (button) { return button.classList.contains('bg-[#0F1C33]'); }) || tabs[0];
+  var savedActiveUnitId = '';
+  try { savedActiveUnitId = localStorage.getItem(activeUnitStorageKey) || ''; } catch (e) {}
+  var activeButton = tabs.find(function (button) { return button.dataset.unitId === savedActiveUnitId; }) ||
+    tabs.find(function (button) { return !button.dataset.unitId && metaFor(button).id === savedActiveUnitId; }) ||
+    tabs.find(function (button) { return button.classList.contains('bg-[#0F1C33]'); }) || tabs[0];
   var activeMeta = metaFor(activeButton);
   var templateValues = readValues();
 
@@ -1879,6 +1902,7 @@ document.getElementById('badyetExportMonthly').addEventListener('click',function
     writeAllStates(states);
     activeButton = button;
     activeMeta = metaFor(button);
+    try { localStorage.setItem(activeUnitStorageKey, activeMeta.id); } catch (e) {}
     applyValues(states[activeMeta.id]);
     tabs.forEach(function (tab) {
       var selected = tab === button;
@@ -2014,6 +2038,7 @@ document.getElementById('badyetExportMonthly').addEventListener('click',function
       activeButton = null;
       activeMeta = metaFor(next);
       activeButton = next;
+      try { localStorage.setItem(activeUnitStorageKey, activeMeta.id); } catch (e) {}
       applyValues(states[activeMeta.id] || templateValues);
       tabs.forEach(function (tab) {
         var selected = tab === next;
@@ -2049,6 +2074,7 @@ document.getElementById('badyetExportMonthly').addEventListener('click',function
     writeAllStates(states);
   });
 
+  try { localStorage.setItem(activeUnitStorageKey, activeMeta.id); } catch (e) {}
   if (states[activeMeta.id]) applyValues(states[activeMeta.id]);
   updateUnitLabels(activeMeta);
   tabs.forEach(function (button) {
